@@ -1,0 +1,128 @@
+{
+  "code": 0,
+  "msg": "",
+  "data": {
+    "posts": [
+      {
+        "id": "OfficialContract001",
+        "type": "pic",
+        "title": null,
+        "content": "官方内容一",
+        "coverUrl": "https://example.invalid/OfficialContract001.jpg",
+        "coverAspectRatio": 1.0,
+        "coverParams": null,
+        "assets": [
+          {
+            "type": "image",
+            "url": "https://example.invalid/OfficialContract001.jpg",
+            "width": 100,
+            "height": 100
+          }
+        ],
+        "author": {
+          "name": "官方甲",
+          "avatar": "https://example.invalid/avatar-one.png"
+        },
+        "displayParams": {
+          "authorNameColor": "#4a4a4a",
+          "detailAuthorNameColor": null
+        },
+        "likedBy": [],
+        "categories": ["official"],
+        "isFavorited": false,
+        "isNew": false
+      },
+      {
+        "id": "OfficialContract002",
+        "type": "pic",
+        "title": null,
+        "content": "官方内容二",
+        "coverUrl": "https://example.invalid/OfficialContract002.jpg",
+        "coverAspectRatio": 1.0,
+        "coverParams": null,
+        "assets": [
+          {
+            "type": "image",
+            "url": "https://example.invalid/OfficialContract002.jpg",
+            "width": 100,
+            "height": 100
+          }
+        ],
+        "author": {
+          "name": "官方乙",
+          "avatar": "https://example.invalid/avatar-two.png"
+        },
+        "displayParams": {
+          "authorNameColor": null,
+          "detailAuthorNameColor": null
+        },
+        "likedBy": [],
+        "categories": ["official"],
+        "isFavorited": false,
+        "isNew": false
+      },
+      {
+        "id": "OfficialContract003",
+        "type": "pic",
+        "title": null,
+        "content": "官方内容三",
+        "coverUrl": "https://example.invalid/OfficialContract003.jpg",
+        "coverAspectRatio": 1.0,
+        "coverParams": null,
+        "assets": [
+          {
+            "type": "image",
+            "url": "https://example.invalid/OfficialContract003.jpg",
+            "width": 100,
+            "height": 100
+          }
+        ],
+        "author": {
+          "name": "官方丙",
+          "avatar": "https://example.invalid/avatar-three.png"
+        },
+        "displayParams": {
+          "authorNameColor": null,
+          "detailAuthorNameColor": null
+        },
+        "likedBy": [
+          {"name": "点赞者"}
+        ],
+        "categories": ["official", "featured"],
+        "isFavorited": true,
+        "isNew": true
+      },
+      {
+        "id": "OfficialContract004",
+        "type": "pic",
+        "title": null,
+        "content": "官方内容四",
+        "coverUrl": "https://example.invalid/OfficialContract004.jpg",
+        "coverAspectRatio": 1.0,
+        "coverParams": null,
+        "assets": [
+          {
+            "type": "image",
+            "url": "https://example.invalid/OfficialContract004.jpg",
+            "width": 100,
+            "height": 100
+          }
+        ],
+        "author": {
+          "name": "官方丁",
+          "avatar": "https://example.invalid/avatar-four.png"
+        },
+        "displayParams": {
+          "authorNameColor": null,
+          "detailAuthorNameColor": null
+        },
+        "likedBy": [],
+        "categories": ["official"],
+        "isFavorited": false,
+        "isNew": false
+      }
+    ],
+    "nextCursor": "contract-next",
+    "hasMore": true
+  }
+}

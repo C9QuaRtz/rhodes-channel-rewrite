@@ -1,0 +1,268 @@
+{
+  "officialIndex": 1,
+  "summary": {
+    "posts": 4,
+    "insert": 2,
+    "replace": 1,
+    "replaceById": 1,
+    "assets": 3,
+    "officialIndex": 1
+  },
+  "assetCount": 3,
+  "assets": [
+    {
+      "key": "fb484d0c8c219049",
+      "mime": "image/png"
+    },
+    {
+      "key": "b4590ed59c60f05d",
+      "mime": "image/jpeg"
+    },
+    {
+      "key": "482b3ecd2dbf0676",
+      "mime": "image/webp"
+    }
+  ],
+  "posts": [
+    {
+      "id": "ContractNewOlder001",
+      "mode": "insert",
+      "index": 1,
+      "timestamp": 1766700000000,
+      "replacePostId": null,
+      "authorName": "契约旧帖作者",
+      "authorNameColor": "#d94e5a",
+      "avatarMime": "image/jpeg",
+      "content": "旧帖 12:\u200b30:45 :\u200bunknown: :GsO3: [c=#ff5500]橙[/c]",
+      "contentPlain": "旧帖 12:30:45 :unknown: [GsO3] 橙",
+      "images": [
+        {
+          "mime": "image/png",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    {
+      "id": "ContractNewNewer002",
+      "mode": "insert",
+      "index": 1,
+      "timestamp": 1766703600000,
+      "replacePostId": null,
+      "authorName": "契约新帖作者",
+      "authorNameColor": null,
+      "avatarMime": "image/jpeg",
+      "content": "[center]**新帖**[/center] ~~删除线~~ :TS2s: :q9Oz:",
+      "contentPlain": "新帖 删除线 [TS2s] [q9Oz]",
+      "images": [
+        {
+          "mime": "image/webp",
+          "width": 20,
+          "height": 50
+        },
+        {
+          "mime": "image/png",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    {
+      "id": "ContractReplaceIndex003",
+      "mode": "replace",
+      "index": 0,
+      "timestamp": 1798205400000,
+      "replacePostId": null,
+      "authorName": "契约索引替换",
+      "authorNameColor": "#0098dc",
+      "avatarMime": "image/png",
+      "content": "替换官方 #0 :\u200bfake:",
+      "contentPlain": "替换官方 #0 :fake:",
+      "images": [
+        {
+          "mime": "image/png",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    {
+      "id": "ContractReplaceId000004",
+      "mode": "replaceById",
+      "index": null,
+      "timestamp": 1766710800000,
+      "replacePostId": "OfficialContract003",
+      "authorName": "契约ID替换",
+      "authorNameColor": null,
+      "avatarMime": "image/png",
+      "content": "按 ID 替换官方 #2",
+      "contentPlain": "按 ID 替换官方 #2",
+      "images": [
+        {
+          "mime": "image/jpeg",
+          "width": 64,
+          "height": 48
+        }
+      ]
+    }
+  ],
+  "feed": {
+    "officialIds": [
+      "OfficialContract001",
+      "OfficialContract002",
+      "OfficialContract003",
+      "OfficialContract004"
+    ],
+    "firstPageIds": [
+      "OfficialContract001",
+      "ContractNewNewer002",
+      "ContractNewOlder001",
+      "OfficialContract002",
+      "OfficialContract003",
+      "OfficialContract004"
+    ],
+    "cursorPageIds": [
+      "OfficialContract001",
+      "OfficialContract002",
+      "OfficialContract003",
+      "OfficialContract004"
+    ],
+    "favoritesIds": [
+      "OfficialContract001",
+      "OfficialContract002",
+      "OfficialContract003",
+      "OfficialContract004"
+    ],
+    "cursorPageAuthors": [
+      "官方甲",
+      "官方乙",
+      "契约ID替换",
+      "官方丁"
+    ],
+    "favoritesAuthors": [
+      "官方甲",
+      "官方乙",
+      "契约ID替换",
+      "官方丁"
+    ],
+    "firstOfficialId": "OfficialContract001",
+    "replaceIndex": {
+      "id": "OfficialContract001",
+      "authorName": "契约索引替换",
+      "authorNameColor": "#0098dc",
+      "content": "替换官方 #0 :\u200bfake:",
+      "avatarMime": "image/png",
+      "coverAspectRatio": 1.333333,
+      "assets": [
+        {
+          "mime": "image/png",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    "replaceById": {
+      "id": "OfficialContract003",
+      "authorName": "契约ID替换",
+      "authorNameColor": null,
+      "content": "按 ID 替换官方 #2",
+      "avatarMime": "image/png",
+      "coverAspectRatio": 1.333333,
+      "assets": [
+        {
+          "mime": "image/jpeg",
+          "width": 64,
+          "height": 48
+        }
+      ]
+    },
+    "insertNewer": {
+      "id": "ContractNewNewer002",
+      "authorName": "契约新帖作者",
+      "authorNameColor": null,
+      "content": "[center]**新帖**[/center] ~~删除线~~ :TS2s: :q9Oz:",
+      "avatarMime": "image/jpeg",
+      "coverAspectRatio": 0.4,
+      "assets": [
+        {
+          "mime": "image/webp",
+          "width": 20,
+          "height": 50
+        },
+        {
+          "mime": "image/png",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    "insertOlder": {
+      "id": "ContractNewOlder001",
+      "authorName": "契约旧帖作者",
+      "authorNameColor": "#d94e5a",
+      "content": "旧帖 12:\u200b30:45 :\u200bunknown: :GsO3: [c=#ff5500]橙[/c]",
+      "avatarMime": "image/jpeg",
+      "coverAspectRatio": 1.333333,
+      "assets": [
+        {
+          "mime": "image/png",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    }
+  },
+  "markRead": {
+    "syntheticId": "ContractNewNewer002",
+    "rewrittenId": "OfficialContract001",
+    "officialId": "OfficialContract002"
+  },
+  "favorite": {
+    "syntheticId": "ContractNewOlder001",
+    "postBody": "{\"code\":0,\"msg\":\"\",\"data\":{\"favorited\":true}}",
+    "deleteBody": "{\"code\":0,\"msg\":\"\",\"data\":{\"favorited\":false}}"
+  },
+  "preview": {
+    "counts": {
+      "official": 2,
+      "replaced": 2,
+      "inserted": 2
+    },
+    "items": [
+      {
+        "id": "OfficialContract001",
+        "configId": "ContractReplaceIndex003",
+        "kind": "replaced",
+        "authorName": "契约索引替换"
+      },
+      {
+        "id": "ContractNewNewer002",
+        "configId": "ContractNewNewer002",
+        "kind": "inserted",
+        "authorName": "契约新帖作者"
+      },
+      {
+        "id": "ContractNewOlder001",
+        "configId": "ContractNewOlder001",
+        "kind": "inserted",
+        "authorName": "契约旧帖作者"
+      },
+      {
+        "id": "OfficialContract002",
+        "kind": "official",
+        "authorName": "官方乙"
+      },
+      {
+        "id": "OfficialContract003",
+        "configId": "ContractReplaceId000004",
+        "kind": "replaced",
+        "authorName": "契约ID替换"
+      },
+      {
+        "id": "OfficialContract004",
+        "kind": "official",
+        "authorName": "官方丁"
+      }
+    ]
+  }
+}

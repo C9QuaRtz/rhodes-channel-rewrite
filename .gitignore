@@ -1,0 +1,57 @@
+# Default-deny: only the public core below is eligible for tracking.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/SECURITY.md
+!/THIRD_PARTY_NOTICES.md
+!/.github/
+!/docs/
+!/shared/
+!/windows-proxy/
+!/android-proxy/
+!/android-app/
+!/ios-cve-proxy/
+!/post-builder/
+!/scripts/
+
+# Local-only configuration, assets and tooling.
+/archive/
+rhodes-posts.json
+**/rhodes-posts.json
+
+# Build outputs, binaries, signatures and caches.
+**/build/
+**/__pycache__/
+**/*.pyc
+**/*.exe
+**/*.apk
+**/*.aab
+**/*.idsig
+**/*.class
+**/*.jar
+**/*.so
+**/*.dll
+**/*.dylib
+
+# Private keys, certificates and signing stores.
+**/certs/
+**/*.key
+**/*.pem
+**/*.crt
+**/*.cer
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+
+# Logs, state and temporary files.
+**/*.log
+**/*.log.*
+**/*.pid
+**/*.bak
+**/*~
+**/.state/
+**/.tmp*
+**/.DS_Store
+Thumbs.db

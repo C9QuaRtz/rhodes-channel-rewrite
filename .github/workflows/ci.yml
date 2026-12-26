@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit tracked public tree
+        run: python3 scripts/check_public_tree.py
+      - name: Test public-tree checker
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+      - name: Test configuration builder
+        run: python3 -m unittest discover -s post-builder -p "test_*.py" -v
+
+  go:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - shared/go/postsrewrite
+          - windows-proxy
+          - android-proxy
+          - ios-cve-proxy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - name: Test and vet
+        working-directory: ${{ matrix.module }}
+        run: |
+          go test ./... -count=1
+          go vet ./...
+          go build ./...
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - name: Build Windows agents
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Push-Location windows-proxy
+          go build -trimpath -ldflags "-s -w" -o ..\dist\windows-proxy.exe .
+          Pop-Location
+          Push-Location ios-cve-proxy
+          go build -trimpath -ldflags "-s -w" -o ..\dist\rhodes-ios-proxy.exe .
+          Pop-Location
+
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build debug-signed APK
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          python3 android-app/build_apk.py --output dist/RhodesProxy-debug.apk

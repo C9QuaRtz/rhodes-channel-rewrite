@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "kind": "rhodes-posts",
+  "exportedAt": "2026-12-26T00:00:00Z",
+  "placement": {
+    "officialIndex": 1
+  },
+  "posts": [
+    {
+      "id": "ContractNewOlder001",
+      "mode": "insert",
+      "index": 1,
+      "time": "2026-12-25T20:00:00+08:00",
+      "timestamp": 1766700000000,
+      "replacePostId": null,
+      "author": {
+        "name": "契约旧帖作者",
+        "nameColor": "#d94e5a",
+        "avatar": {
+          "mime": "image/png",
+          "data": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooor68+VCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k="
+        }
+      },
+      "content": "旧帖 12:30:45 :unknown: :GsO3: [c=#ff5500]橙[/c]",
+      "images": [
+        {
+          "mime": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAARklEQVR4nO3QQQ0AIBTD0M90IQL/QQxXZqC7rAZe0nXPnkSKqFMYTCT2VxhLHOUVxhJHeYWxxFFeYSxxlFcYSxzlFcaKrX6nTQGkYZzP8AAAAABJRU5ErkJggg==",
+          "width": 0,
+          "height": 0
+        }
+      ]
+    },
+    {
+      "id": "ContractNewNewer002",
+      "time": "2026-12-25T21:00:00+08:00",
+      "timestamp": 1766703600000,
+      "replacePostId": null,
+      "author": {
+        "name": "契约新帖作者",
+        "nameColor": null,
+        "avatar": {
+          "mime": "image/jpeg",
+          "data": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooor68+VCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k="
+        }
+      },
+      "content": "[center]**新帖**[/center] ~~删除线~~ :TS2s: :q9Oz:",
+      "images": [
+        {
+          "mime": "image/png",
+          "data": "UklGRkYAAABXRUJQVlA4IDoAAABQAwCdASoUADIAPm02l0ikIyIhJAgAgA2JZwB2AABBGkjDQAD+h9f/XwBT1R//82B+3n289RAAAAAA",
+          "width": 20,
+          "height": 50
+        },
+        {
+          "mime": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAARklEQVR4nO3QQQ0AIBTD0M90IQL/QQxXZqC7rAZe0nXPnkSKqFMYTCT2VxhLHOUVxhJHeYWxxFFeYSxxlFcYSxzlFcaKrX6nTQGkYZzP8AAAAABJRU5ErkJggg==",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    {
+      "id": "ContractReplaceIndex003",
+      "mode": "replace",
+      "index": 0,
+      "time": "2026-12-25T21:30:00+08:00",
+      "replacePostId": null,
+      "author": {
+        "name": "契约索引替换",
+        "nameColor": "#0098dc",
+        "avatar": {
+          "mime": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAARklEQVR4nO3QQQ0AIBTD0M90IQL/QQxXZqC7rAZe0nXPnkSKqFMYTCT2VxhLHOUVxhJHeYWxxFFeYSxxlFcYSxzlFcaKrX6nTQGkYZzP8AAAAABJRU5ErkJggg=="
+        }
+      },
+      "content": "替换官方 #0 :fake:",
+      "images": [
+        {
+          "mime": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAARklEQVR4nO3QQQ0AIBTD0M90IQL/QQxXZqC7rAZe0nXPnkSKqFMYTCT2VxhLHOUVxhJHeYWxxFFeYSxxlFcYSxzlFcaKrX6nTQGkYZzP8AAAAABJRU5ErkJggg==",
+          "width": 40,
+          "height": 30
+        }
+      ]
+    },
+    {
+      "id": "ContractReplaceId000004",
+      "mode": "replaceById",
+      "time": "2026-12-25T22:00:00+08:00",
+      "timestamp": 1766710800000,
+      "replacePostId": "OfficialContract003",
+      "author": {
+        "name": "契约ID替换",
+        "nameColor": null,
+        "avatar": {
+          "mime": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAARklEQVR4nO3QQQ0AIBTD0M90IQL/QQxXZqC7rAZe0nXPnkSKqFMYTCT2VxhLHOUVxhJHeYWxxFFeYSxxlFcYSxzlFcaKrX6nTQGkYZzP8AAAAABJRU5ErkJggg=="
+        }
+      },
+      "content": "按 ID 替换官方 #2",
+      "images": [
+        {
+          "mime": "image/png",
+          "data": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooor68+VCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=",
+          "width": 64,
+          "height": 48
+        }
+      ]
+    }
+  ]
+}
