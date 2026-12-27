@@ -117,18 +117,26 @@ def ensure_ca(skip_check: bool, ca_path: Path) -> None:
     print(f"根证书安装成功: {thumbprint}", flush=True)
 
 
-def ensure_binary(no_build: bool) -> Path:
-    if no_build:
-        if not EXE.exists():
-            raise LauncherError(f"--no-build 但找不到 {EXE}，请先运行: go build -o windows-proxy.exe .")
+def ensure_binary(build: bool, no_build: bool) -> Path:
+    if build and no_build:
+        raise LauncherError("--build 与 --no-build 不能同时使用。")
+    if not build:
+        if not EXE.is_file():
+            raise LauncherError(
+                f"找不到 {EXE}。请使用包含 windows-proxy.exe 的 Release 压缩包，"
+                "或仅在从源码运行时使用 --build 构建。"
+            )
         return EXE
     go = os.environ.get("GO") or shutil.which("go")
     if not go:
-        raise LauncherError("找不到 Go 1.22+；请安装 Go、设置 GO 环境变量，或使用 --no-build。")
+        raise LauncherError("--build 需要 Go 1.22+；请安装 Go 或设置 GO 环境变量。")
     print("正在构建 windows-proxy.exe ...", flush=True)
+    env = os.environ.copy()
+    env["CGO_ENABLED"] = "0"
     result = subprocess.run(
         [go, "build", "-trimpath", "-o", str(EXE), "."],
         cwd=str(HERE),
+        env=env,
     )
     if result.returncode != 0 or not EXE.exists():
         raise LauncherError("windows-proxy.exe 构建失败。")
@@ -345,7 +353,16 @@ def main(argv: list[str] | None = None) -> int:
         default=str(DEFAULT_CERT_DIR),
         help=f"本地 CA/叶证书目录（默认 {DEFAULT_CERT_DIR}）",
     )
-    parser.add_argument("--no-build", action="store_true", help="不重新构建 windows-proxy.exe")
+    parser.add_argument(
+        "--build",
+        action="store_true",
+        help="从源码重新构建 windows-proxy.exe（需要 Go 1.22+）",
+    )
+    parser.add_argument(
+        "--no-build",
+        action="store_true",
+        help="兼容旧参数；当前默认直接使用已有可执行文件",
+    )
     parser.add_argument(
         "--no-set-proxy",
         action="store_true",
@@ -377,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
     proxy_proc: subprocess.Popen[bytes] | None = None
     proxy_state_active = False
     try:
-        exe = ensure_binary(args.no_build)
+        exe = ensure_binary(args.build, args.no_build)
         validate_config(exe, config_path)
         ca_path = ensure_certificates(exe, cert_dir)
         ensure_ca(args.skip_ca_check, ca_path)

@@ -5,9 +5,11 @@ Android 端本机 HTTPS 代理控制应用，包名 `com.rhodes.proxy`。应用�
 
 ## 前置条件
 
-- Android 8.0（API 26）及以上。
-- KernelSU 或 Magisk Root 权限。
-- 构建 APK 需要：Go 1.24+、JDK 17+、Android SDK build-tools 与一个平台 `android.jar`。
+- Android 8.0（API 26）及以上、arm64（`arm64-v8a`）设备；当前 APK 仅内置 arm64 代理。
+- KernelSU 或 Magisk Root 权限，并在 Root 管理器中给本应用（`com.rhodes.proxy`）授予
+  超级用户权限。
+- 从源码构建 APK 需要：Go 1.24+、JDK 17+、Android SDK build-tools 与一个平台
+  `android.jar`。
 
 ## 构建
 

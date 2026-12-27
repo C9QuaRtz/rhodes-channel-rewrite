@@ -52,8 +52,13 @@ jobs:
         with:
           go-version: "1.24.x"
           cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Build Windows agents
         shell: pwsh
+        env:
+          CGO_ENABLED: "0"
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Push-Location windows-proxy
@@ -62,6 +67,10 @@ jobs:
           Push-Location ios-cve-proxy
           go build -trimpath -ldflags "-s -w" -o ..\dist\rhodes-ios-proxy.exe .
           Pop-Location
+      - name: Validate release bundles
+        shell: pwsh
+        run: |
+          python scripts/package_release.py --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
 
   android-build:
     runs-on: ubuntu-latest

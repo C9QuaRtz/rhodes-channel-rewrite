@@ -17,6 +17,7 @@
 
 # Local-only configuration, assets and tooling.
 /archive/
+/release-key/
 rhodes-posts.json
 **/rhodes-posts.json
 
