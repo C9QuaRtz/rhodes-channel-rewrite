@@ -111,7 +111,7 @@ jobs:
       - name: Build debug-signed APK
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          python3 android-app/build_apk.py --output dist/RhodesProxy-debug.apk
+          python3 android-proxy-app/build_apk.py --output dist/RhodesProxy-debug.apk
       - name: Validate Android release bundle
         run: |
           python3 scripts/package_release.py --bundle android --android-apk dist/RhodesProxy-debug.apk --output-dir dist

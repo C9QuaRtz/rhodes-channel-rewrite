@@ -13,7 +13,7 @@ import check_public_tree  # noqa: E402
 class PublicTreeRulesTests(unittest.TestCase):
     def test_allowed_core_paths(self):
         self.assertEqual(check_public_tree.validate_path("shared/go/postsrewrite/rewrite.go"), [])
-        self.assertEqual(check_public_tree.validate_path("android-app/src/com/rhodes/proxy/MainActivity.java"), [])
+        self.assertEqual(check_public_tree.validate_path("android-proxy-app/src/com/rhodes/proxy/MainActivity.java"), [])
         self.assertEqual(check_public_tree.validate_path("ios-proxy-on-linux/arp_linux.go"), [])
         self.assertEqual(check_public_tree.validate_path("ios-proxy-on-windows/main.go"), [])
         self.assertEqual(check_public_tree.validate_path("README.md"), [])
@@ -24,7 +24,7 @@ class PublicTreeRulesTests(unittest.TestCase):
             "archive/anything.txt",
             "post-builder/emoji.png",
             "windows-proxy/certs/ca.key",
-            "android-app/build/RhodesProxy.apk",
+            "android-proxy-app/build/RhodesProxy.apk",
             "ios-proxy-on-windows/rhodes-ios-proxy.exe",
             "shared/generated.log",
         ):

@@ -67,17 +67,52 @@ func buildARPFrame(ethSrc, ethDst net.HardwareAddr, op uint16, senderMAC net.Har
 	return frame, nil
 }
 
-func buildPoisonFrame(ifaceMAC, phoneMAC net.HardwareAddr, gatewayIP, phoneIP netip.Addr) ([]byte, error) {
-	return buildARPFrame(ifaceMAC, phoneMAC, arpOpReply, ifaceMAC, gatewayIP, phoneMAC, phoneIP)
+func buildPoisonFrame(ifaceMAC, targetMAC net.HardwareAddr, gatewayIP, targetIP netip.Addr) ([]byte, error) {
+	return buildARPFrame(ifaceMAC, targetMAC, arpOpReply, ifaceMAC, gatewayIP, targetMAC, targetIP)
 }
 
-func buildRestoreFrame(ifaceMAC, phoneMAC, gatewayMAC net.HardwareAddr, gatewayIP, phoneIP netip.Addr) ([]byte, error) {
-	return buildARPFrame(ifaceMAC, phoneMAC, arpOpReply, gatewayMAC, gatewayIP, phoneMAC, phoneIP)
+func buildRestoreFrame(ifaceMAC, targetMAC, gatewayMAC net.HardwareAddr, gatewayIP, targetIP netip.Addr) ([]byte, error) {
+	return buildARPFrame(ifaceMAC, targetMAC, arpOpReply, gatewayMAC, gatewayIP, targetMAC, targetIP)
+}
+
+type arpTarget struct {
+	IP  netip.Addr
+	MAC net.HardwareAddr
+}
+
+func buildPoisonFrames(ifaceMAC net.HardwareAddr, gatewayIP netip.Addr, targets []arpTarget) ([][]byte, error) {
+	if len(targets) == 0 {
+		return nil, errors.New("no ARP targets selected")
+	}
+	frames := make([][]byte, 0, len(targets))
+	for _, target := range targets {
+		frame, err := buildPoisonFrame(ifaceMAC, target.MAC, gatewayIP, target.IP)
+		if err != nil {
+			return nil, fmt.Errorf("build poison frame for %s: %w", target.IP, err)
+		}
+		frames = append(frames, frame)
+	}
+	return frames, nil
+}
+
+func buildRestoreFrames(ifaceMAC, gatewayMAC net.HardwareAddr, gatewayIP netip.Addr, targets []arpTarget) ([][]byte, error) {
+	if len(targets) == 0 {
+		return nil, errors.New("no ARP targets selected")
+	}
+	frames := make([][]byte, 0, len(targets))
+	for _, target := range targets {
+		frame, err := buildRestoreFrame(ifaceMAC, target.MAC, gatewayMAC, gatewayIP, target.IP)
+		if err != nil {
+			return nil, fmt.Errorf("build restore frame for %s: %w", target.IP, err)
+		}
+		frames = append(frames, frame)
+	}
+	return frames, nil
 }
 
 type arpSpoofer struct {
 	fd         int
-	poison     []byte
+	frames     [][]byte
 	done       chan struct{}
 	wg         sync.WaitGroup
 	stopOnce   sync.Once
@@ -111,8 +146,8 @@ func sendRawFrame(fd int, frame []byte) error {
 	}
 }
 
-func startARPSpoofer(ifaceIndex int, ifaceMAC, phoneMAC, gatewayMAC net.HardwareAddr, phoneIP, gatewayIP netip.Addr) (*arpSpoofer, error) {
-	poison, err := buildPoisonFrame(ifaceMAC, phoneMAC, gatewayIP, phoneIP)
+func startARPSpoofer(ifaceIndex int, ifaceMAC net.HardwareAddr, gatewayIP netip.Addr, targets []arpTarget) (*arpSpoofer, error) {
+	frames, err := buildPoisonFrames(ifaceMAC, gatewayIP, targets)
 	if err != nil {
 		return nil, err
 	}
@@ -120,13 +155,15 @@ func startARPSpoofer(ifaceIndex int, ifaceMAC, phoneMAC, gatewayMAC net.Hardware
 	if err != nil {
 		return nil, err
 	}
-	if err := sendRawFrame(fd, poison); err != nil {
-		_ = syscall.Close(fd)
-		return nil, fmt.Errorf("send initial ARP reply: %w", err)
+	for _, frame := range frames {
+		if err := sendRawFrame(fd, frame); err != nil {
+			_ = syscall.Close(fd)
+			return nil, fmt.Errorf("send initial ARP reply: %w", err)
+		}
 	}
 	spoofer := &arpSpoofer{
 		fd:     fd,
-		poison: poison,
+		frames: frames,
 		done:   make(chan struct{}),
 	}
 	spoofer.wg.Add(1)
@@ -139,10 +176,12 @@ func startARPSpoofer(ifaceIndex int, ifaceMAC, phoneMAC, gatewayMAC net.Hardware
 			case <-spoofer.done:
 				return
 			case <-ticker.C:
-				if err := sendRawFrame(fd, poison); err != nil {
-					spoofer.errLogOnce.Do(func() {
-						logf("ARP spoof send error: %v", err)
-					})
+				for _, frame := range frames {
+					if err := sendRawFrame(fd, frame); err != nil {
+						spoofer.errLogOnce.Do(func() {
+							logf("ARP spoof send error: %v", err)
+						})
+					}
 				}
 			}
 		}
@@ -163,36 +202,35 @@ func (s *arpSpoofer) Stop() {
 }
 
 func restoreARPMapping(st transparentState) error {
-	if st.Interface == "" || st.InterfaceMAC == "" || st.PhoneMAC == "" || st.GatewayMAC == "" || st.GatewayIP == "" || st.PhoneIP == "" {
+	if st.Interface == "" || st.InterfaceMAC == "" || st.GatewayMAC == "" || st.GatewayIP == "" {
 		return errors.New("state is missing ARP fields")
+	}
+	targets, err := parseStateARPTargets(st)
+	if err != nil {
+		return err
 	}
 	ifaceMAC, err := net.ParseMAC(st.InterfaceMAC)
 	if err != nil {
 		return fmt.Errorf("parse interface MAC: %w", err)
 	}
-	phoneMAC, err := net.ParseMAC(st.PhoneMAC)
-	if err != nil {
-		return fmt.Errorf("parse phone MAC: %w", err)
-	}
 	gatewayMAC, err := net.ParseMAC(st.GatewayMAC)
 	if err != nil {
 		return fmt.Errorf("parse gateway MAC: %w", err)
 	}
-	phoneIP, err := netip.ParseAddr(st.PhoneIP)
-	if err != nil || !phoneIP.Is4() {
-		return fmt.Errorf("parse phone IP %q", st.PhoneIP)
-	}
-	gatewayIP, err := netip.ParseAddr(st.GatewayIP)
-	if err != nil || !gatewayIP.Is4() {
+	gatewayIP, err := parseIPv4Strict(st.GatewayIP)
+	if err != nil {
 		return fmt.Errorf("parse gateway IP %q", st.GatewayIP)
+	}
+	if err := validateSpoofTargets(ifaceMAC, gatewayMAC, gatewayIP, targets); err != nil {
+		return err
+	}
+	frames, err := buildRestoreFrames(ifaceMAC, gatewayMAC, gatewayIP, targets)
+	if err != nil {
+		return err
 	}
 	iface, err := net.InterfaceByName(st.Interface)
 	if err != nil {
 		return fmt.Errorf("lookup interface %q: %w", st.Interface, err)
-	}
-	frame, err := buildRestoreFrame(ifaceMAC, phoneMAC, gatewayMAC, gatewayIP, phoneIP)
-	if err != nil {
-		return err
 	}
 	fd, err := openARPSocket(iface.Index)
 	if err != nil {
@@ -200,8 +238,10 @@ func restoreARPMapping(st transparentState) error {
 	}
 	defer syscall.Close(fd)
 	for i := 0; i < arpRestoreCount; i++ {
-		if err := sendRawFrame(fd, frame); err != nil {
-			return fmt.Errorf("send ARP restore frame: %w", err)
+		for _, frame := range frames {
+			if err := sendRawFrame(fd, frame); err != nil {
+				return fmt.Errorf("send ARP restore frame: %w", err)
+			}
 		}
 		if i < arpRestoreCount-1 {
 			time.Sleep(arpRestoreGap)
@@ -234,6 +274,15 @@ func parseARPTable(data, ifaceName string) map[string]net.HardwareAddr {
 	return entries
 }
 
+func readInterfaceARPEntries(ifaceName string) (map[string]net.HardwareAddr, error) {
+	path := filepath.Join(procNetRoot, "arp")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return parseARPTable(string(data), ifaceName), nil
+}
+
 func isZeroMAC(mac net.HardwareAddr) bool {
 	for _, b := range mac {
 		if b != 0 {
@@ -245,6 +294,19 @@ func isZeroMAC(mac net.HardwareAddr) bool {
 
 func isMulticastMAC(mac net.HardwareAddr) bool {
 	return len(mac) == 6 && mac[0]&1 == 1
+}
+
+func isUsableNeighborMAC(mac, ifaceMAC, gatewayMAC net.HardwareAddr) bool {
+	if len(mac) != 6 || isZeroMAC(mac) || isMulticastMAC(mac) {
+		return false
+	}
+	if len(ifaceMAC) == 6 && bytes.Equal(mac, ifaceMAC) {
+		return false
+	}
+	if len(gatewayMAC) == 6 && bytes.Equal(mac, gatewayMAC) {
+		return false
+	}
+	return true
 }
 
 func validateNeighborMACs(ifaceMAC, phoneMAC, gatewayMAC net.HardwareAddr) error {
@@ -269,6 +331,82 @@ func validateNeighborMACs(ifaceMAC, phoneMAC, gatewayMAC net.HardwareAddr) error
 		}
 	}
 	return nil
+}
+
+func validateGatewayMAC(ifaceMAC, gatewayMAC net.HardwareAddr) error {
+	for _, item := range []struct {
+		name string
+		mac  net.HardwareAddr
+	}{
+		{name: "interface", mac: ifaceMAC},
+		{name: "gateway", mac: gatewayMAC},
+	} {
+		if len(item.mac) != 6 || isZeroMAC(item.mac) || isMulticastMAC(item.mac) {
+			return fmt.Errorf("%s MAC %s is not a valid unicast Ethernet address", item.name, item.mac)
+		}
+	}
+	if bytes.Equal(ifaceMAC, gatewayMAC) {
+		return errors.New("gateway MAC equals the Linux interface MAC; refusing to spoof")
+	}
+	return nil
+}
+
+func validateSpoofTargets(ifaceMAC, gatewayMAC net.HardwareAddr, gatewayIP netip.Addr, targets []arpTarget) error {
+	if err := validateGatewayMAC(ifaceMAC, gatewayMAC); err != nil {
+		return err
+	}
+	if _, err := parseIPv4Strict(gatewayIP.String()); err != nil {
+		return fmt.Errorf("gateway IP %q is not usable: %w", gatewayIP, err)
+	}
+	if len(targets) == 0 {
+		return errors.New("no target devices selected")
+	}
+	seen := make(map[netip.Addr]struct{}, len(targets))
+	for _, target := range targets {
+		if _, err := parseIPv4Strict(target.IP.String()); err != nil {
+			return fmt.Errorf("target IP %q is not usable: %w", target.IP, err)
+		}
+		if target.IP == gatewayIP {
+			return fmt.Errorf("target %s equals gateway address %s", target.IP, gatewayIP)
+		}
+		if _, exists := seen[target.IP]; exists {
+			return fmt.Errorf("duplicate target IP %s", target.IP)
+		}
+		seen[target.IP] = struct{}{}
+		if len(target.MAC) != 6 || isZeroMAC(target.MAC) || isMulticastMAC(target.MAC) {
+			return fmt.Errorf("target %s MAC %s is not a valid unicast Ethernet address", target.IP, target.MAC)
+		}
+		if bytes.Equal(target.MAC, ifaceMAC) {
+			return fmt.Errorf("target %s MAC equals the Linux interface MAC; refusing to spoof", target.IP)
+		}
+		if bytes.Equal(target.MAC, gatewayMAC) {
+			return fmt.Errorf("target %s MAC equals gateway MAC; refusing to spoof", target.IP)
+		}
+	}
+	return nil
+}
+
+func parseStateARPTargets(st transparentState) ([]arpTarget, error) {
+	rawTargets := stateTargets(st)
+	if len(rawTargets) == 0 {
+		return nil, errors.New("state has no target devices")
+	}
+	targets := make([]arpTarget, 0, len(rawTargets))
+	for _, raw := range rawTargets {
+		ip, err := parseIPv4Strict(raw.IP)
+		if err != nil {
+			return nil, fmt.Errorf("parse target IP %q: %w", raw.IP, err)
+		}
+		if strings.TrimSpace(raw.MAC) == "" {
+			return nil, fmt.Errorf("target %s is missing MAC", ip)
+		}
+		mac, err := net.ParseMAC(raw.MAC)
+		if err != nil {
+			return nil, fmt.Errorf("parse target MAC %q: %w", raw.MAC, err)
+		}
+		targets = append(targets, arpTarget{IP: ip, MAC: mac})
+	}
+	return targets, nil
 }
 
 func resolveNeighborMAC(ifaceName string, ip netip.Addr) (net.HardwareAddr, error) {

@@ -1,4 +1,4 @@
-# Rhodes WebView Local Rewrite Toolkit
+# 罗德岛动态频道 - 贴文本地改写工具
 
 一个只在本机与受控局域网运行的页面与配置改写工具集，包含 Windows、Android 与 iOS
 三端实现（其中 iOS 提供 Windows 手动代理与 Linux 透明代理两种接入方式）、共享 Go 核心、
@@ -32,19 +32,25 @@
   的个人或程序都能为任意域名签发被信任该 CA 的系统或应用所接受的证书，导致相应的
   HTTPS/TLS 校验失效。请勿分享 CA 私钥或证书目录；测试结束后必须移除本地根 CA
   （Windows 运行 `windows-proxy\uninstall-ca.cmd`，Android 在应用内关闭代理并确认完成清理）。
+  
 - **Android Root 会削弱设备隔离。** 应用需要 KernelSU 或 Magisk 的超级用户权限，并执行
   hosts bind mount 与临时系统 CA 安装。Root 环境下的恶意应用或被入侵的进程可能读取代理
   私钥、篡改配置与脚本，或干扰挂载和代理行为。请只在可信、可接受相应风险的设备上使用。
+  
 - **iOS 模块属于 MitM 研究代码，会改变网络入口。** Windows 实现作为 iPhone 手动 HTTP
   代理默认监听 `0.0.0.0:8463` 且没有客户端认证，同一网络中的设备可能借道；Linux 实现需要
-  root，会临时修改单个测试手机的 ARP 映射、添加独立 nftables 表与 iptables 规则，并调整
-  IPv4 sysctl。请仅在本人设备与受控隔离局域网中使用：Windows 端用防火墙限制来源并在测试
-  后关闭手动代理；Linux 端关闭 AP 的 IPv6、按 `Ctrl+C` 安全退出，异常退出后用 `--cleanup`
-  恢复；切勿暴露到公网或公共 Wi-Fi。
+  root，会临时修改所选目标设备的 ARP 映射、添加独立 nftables 表与按目标限定的 iptables
+  规则，并调整 IPv4 sysctl。省略 `--phone-ip` 时它会扫描接口 IPv4 子网并要求在终端手动
+  多选，不会自动全选；选中多台设备即对这些设备全部透明接管。请仅在本人拥有或获授权的
+  设备与受控隔离局域网中使用：Windows 端用防火墙限制来源并在测试后关闭手动代理；
+  Linux 端只选择自己的设备、关闭 AP 的 IPv6、按 `Ctrl+C` 安全退出，异常退出后用
+  `--cleanup` 恢复；切勿暴露到公网或公共 Wi-Fi。
+  
 - **异常退出可能残留代理配置。** 系统 PAC（`AutoConfigURL`）、Wi-Fi 手动代理、hosts 挂载、
   临时证书，以及 Linux 的 `ip rhodes_arp` 表、iptables 规则与 sysctl/ARP 状态在崩溃、断电
   或被强制终止时可能未清理。请按各端「停止与清理」步骤检查并恢复，不要在代理仍开启时继续
   日常使用设备。
+  
 - **配置、日志、状态与证书可能包含敏感信息。** `rhodes-posts.json` 会内嵌你选择的头像、
   配图和文案；代理日志、Linux 回滚状态文件及本地证书也可能泄露设备或网络信息。不要将它们
   提交到公开仓库或发送给他人。
@@ -58,7 +64,7 @@
 | `shared/go/postsrewrite/certgen` | 每台设备独立生成 CA 与 180 天服务器证书 |
 | `windows-proxy/` | Windows 本地受信任 CA + PAC + HTTPS CONNECT 重写代理 |
 | `android-proxy/` | Android 本地 HTTPS 反向代理（Go） |
-| `android-app/` | 带 Root 开关、配置导入与证书初始化的 Android 应用源码 |
+| `android-proxy-app/` | 带 Root 开关、配置导入与证书初始化的 Android 应用源码 |
 | `ios-proxy-on-windows/` | 面向未修补 iOS/iPadOS 的 Windows 端本地 HTTPS 研究代理（iPhone 手动 HTTP 代理） |
 | `ios-proxy-on-linux/` | 面向未修补 iOS/iPadOS 的 Linux 透明 ARP + nftables + TLS 实现（Release 提供 linux/amd64 包） |
 | `post-builder/` | 纯前端单文件帖子配置生成器源码与构建产物 |
@@ -72,19 +78,18 @@
 - **iOS 设备要求**：仅支持低于 iOS/iPadOS `18.7.13` 与 `27.3.1` 的未修补设备。
 - **iOS（Windows 接入）**：PC 端启动器需要 Python 3.10+（仅标准库）。
 - **iOS（Linux 接入）**：Linux 主机需要 root（或 `CAP_NET_ADMIN` + `CAP_NET_RAW`）、
-  `nft` 与 `bash`，并位于与 iPhone 相同的二层 IPv4 网段；建议有线接入隔离 AP，并关闭
-  AP 的 IPv6。预编译 Release 面向 `linux/amd64`，其它架构需从源码构建。
+  `nft` 与 `bash`，并位于与测试设备相同的二层 IPv4 网段；自动扫描要求接口只有一个
+  IPv4 地址且掩码长度不小于 `/23`，否则须用 `--phone-ip` 显式指定目标。建议有线接入
+  隔离 AP，并关闭 AP 的 IPv6。预编译 Release 面向 `linux/amd64`，其它架构需从源码构建。
 - **源码构建**：Windows 与两个 iOS 模块需要 Go 1.22+；Android 代理与 APK 需要 Go 1.24+、
   JDK 17+ 与 Android SDK（build-tools 和一个平台 `android.jar`）。
 
 ## 快速开始
 
-Release 提供 `windows-proxy.zip`、`ios-cve-proxy.zip`、`ios-proxy-on-linux.zip` 与
+Release 提供 `windows-proxy.zip`、`ios-proxy-on-windows.zip`、`ios-proxy-on-linux.zip` 与
 `android-proxy.zip`，包内已包含对应可执行文件或 APK、启动器或辅助脚本、模块 README，
 以及位于包根、可直接打开的静态单页配置构建器 `post-builder.html`、配置文档与许可文件。
 解压后可直接按对应平台指引运行。各实现使用同一份配置文件，运行流程彼此独立。
-其中 `ios-cve-proxy.zip` 保留既有发布资产名，压缩包内目录为 `ios-proxy-on-windows/`；
-`ios-proxy-on-linux.zip` 内为 `ios-proxy-on-linux/`（`linux/amd64` 预编译二进制与启动脚本）。
 
 ### 准备配置（各端通用）
 
@@ -116,7 +121,7 @@ python post-builder\build.py
 在仓库根目录或 Release 压缩包解压目录运行：
 
 ```powershell
-python windows-proxy\start.py --config rhodes-posts.json
+python windows-proxy\start.py
 ```
 
 启动器默认直接运行 `windows-proxy\windows-proxy.exe`，校验配置后在
@@ -136,7 +141,7 @@ python windows-proxy\start.py --config rhodes-posts.json
 仅在从源码运行或修改代码后需要重新编译时，传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
-python windows-proxy\start.py --config rhodes-posts.json --build
+python windows-proxy\start.py --build
 ```
 
 完整参数与证书说明见 [`windows-proxy/README.md`](windows-proxy/README.md)。
@@ -155,7 +160,7 @@ python windows-proxy\start.py --config rhodes-posts.json --build
 **安装与启动**
 
 安装 APK（下例中 `<apk-path>` 为 Release 的 `android-proxy.zip` 解压出的
-`android-app\RhodesProxy.apk`，或本地构建产物 `android-app\build\RhodesProxy.apk`）：
+`android-proxy-app\RhodesProxy.apk`，或本地构建产物 `android-proxy-app\build\RhodesProxy.apk`）：
 
 ```powershell
 adb -s <device-serial> install -r <apk-path>
@@ -179,12 +184,12 @@ KernelSU/Magisk 弹窗中授予 Root。应用会在 Root 会话内初始化本�
 $env:GO = '<go-executable>'
 $env:JAVA_HOME = '<jdk-directory>'
 $env:ANDROID_HOME = '<android-sdk-directory>'
-python android-app\build_apk.py
+python android-proxy-app\build_apk.py
 ```
 
-输出为 `android-app/build/RhodesProxy.apk`。本地未提供签名变量时会生成保存在忽略目录中的
+输出为 `android-proxy-app/build/RhodesProxy.apk`。本地未提供签名变量时会生成保存在忽略目录中的
 调试签名库；正式发布使用 CI 注入的固定签名密钥。详见
-[`android-app/README.md`](android-app/README.md)。
+[`android-proxy-app/README.md`](android-proxy-app/README.md)。
 
 ### iOS 端（Windows 代理）
 
@@ -206,7 +211,7 @@ python android-app\build_apk.py
 在 PC 的仓库根目录或 Release 压缩包解压目录运行：
 
 ```powershell
-python ios-proxy-on-windows\start.py --config rhodes-posts.json
+python ios-proxy-on-windows\start.py
 ```
 
 启动器默认直接运行 `ios-proxy-on-windows\rhodes-ios-proxy.exe`。代理默认监听 `0.0.0.0:8463`，
@@ -226,14 +231,14 @@ pwsh -File ios-proxy-on-windows\allow-firewall.ps1 -RemoteAddress '<phone-subnet
 - 在 PC 终端按 `Ctrl+C` 停止前台代理；若使用后台模式，运行
   `pwsh -File ios-proxy-on-windows\stop.ps1`。
 - 如需后台启动，可使用
-  `pwsh -File ios-proxy-on-windows\run.ps1 -Config rhodes-posts.json`。
+  `pwsh -File ios-proxy-on-windows\run.ps1`。
 
 **从源码构建（可选）**
 
 仅在从源码运行或修改代码后需要重新编译时，传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
-python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
+python ios-proxy-on-windows\start.py --build
 ```
 
 不要将真实网络地址、设备标识、证书私钥或代理日志写入仓库。完整参数与限制见
@@ -241,10 +246,12 @@ python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
 
 ### iOS 端（Linux 透明代理）
 
-适用于受控隔离局域网中、本人拥有的未修补测试 iPhone。与 Windows 实现不同，iPhone 无需
-填写手动代理或安装 CA；Linux 主机对指定单个手机 IPv4 做单向 ARP 回复，并用独立 nftables
-表把 TCP/443 重定向到透明监听器、拒绝 UDP/443 以促使回退 TCP。透明监听器按 ClientHello
-SNI 复用 `shared/go/iosproxy` 对目标域名终止 TLS 并改写，其他 TLS 原样透传。
+适用于受控隔离局域网中、本人拥有或获授权的未修补测试设备。与 Windows 实现不同，测试
+设备无需填写手动代理或安装 CA；Linux 主机对显式传入或扫描后手动多选的每个目标 IPv4 做
+单向 ARP 回复，并用独立 nftables 表把目标设备的 TCP/443 重定向到透明监听器、拒绝
+UDP/443 以促使回退 TCP。透明监听器按 ClientHello SNI 复用 `shared/go/iosproxy` 对目标
+域名终止 TLS 并改写，其他 TLS 原样透传。省略 `--phone-ip` 时扫描接口所在 IPv4 子网并
+要求交互式多选，不会自动全选或默认接管整个子网。
 
 该模块随 Release 提供 `ios-proxy-on-linux.zip`（`linux/amd64` 预编译二进制、`start.sh`、
 模块 README，以及包根的 `post-builder.html` 等公共文档），也在源码仓库中提供。需要 root、
@@ -254,6 +261,10 @@ Linux 架构可从源码构建。与 Windows 端的直观差异如下：
 - **接入与权限**：Windows 通过 iPhone Wi-Fi 手动代理接入，代理本身无需管理员权限，也不改
   ARP、路由、nftables 或 sysctl；Linux 采用透明重定向，需要 root，并临时改动 ARP、IPv4
   sysctl、独立 nft 表及临时 iptables 规则。
+- **目标选择与风险**：`--phone-ip` 可显式传入一个或多个逗号分隔的目标 IPv4 并跳过扫描；
+  省略时扫描接口所在 IPv4 子网并交互式多选（要求接口只有一个 IPv4 地址且掩码长度不小于
+  `/23`），不会自动全选。选中多台设备即对其全部透明接管，只应选择本人拥有或获授权的
+  设备。
 - **启动与清理**：Windows 使用 `start.py`（后台管理为 `run.ps1`/`stop.ps1`）；Linux 使用
   `start.sh`，非 root 时自动 sudo，按 `Ctrl+C` 会停止代理并恢复网络，异常退出后用
   `--cleanup` 恢复。
@@ -264,15 +275,21 @@ Linux 架构可从源码构建。与 Windows 端的直观差异如下：
 尚未构建时在命令末尾加 `--build`，需要 Go 1.22+）：
 
 ```bash
+# 省略 --phone-ip：扫描接口 IPv4 子网并交互式多选
+./ios-proxy-on-linux/start.sh \
+  --iface eth0
+
+# 显式指定一台或多台（逗号分隔），跳过扫描与交互
 ./ios-proxy-on-linux/start.sh \
   --iface eth0 \
-  --phone-ip 198.51.100.23 \
-  --config rhodes-posts.json
+  --phone-ip 198.51.100.23,198.51.100.24
 ```
 
-将 `eth0` 替换为通向测试 iPhone 的网卡，`198.51.100.23`（RFC 5737 示例）替换为测试手机
-实际 IPv4。启动后 iPhone 直接连接实验 Wi-Fi 并打开游戏即可。按 `Ctrl+C` 即安全退出并
-恢复 ARP、iptables、nft 与 sysctl；若进程异常退出，运行
+将 `eth0` 替换为通向测试设备的网卡，`198.51.100.23`、`198.51.100.24`（RFC 5737 示例）
+替换为实际目标 IPv4。省略 `--phone-ip` 时会列出扫描到的 IP/MAC 并要求输入编号（如 `1`、
+`1,3` 或 `1-3`），留空或输入 `q` 会取消；非交互环境必须显式传 `--phone-ip`。启动后测试
+设备直接连接实验 Wi-Fi 并打开游戏即可。按 `Ctrl+C` 即安全退出并恢复所有目标的 ARP、
+iptables、nft 与 sysctl；若进程异常退出，运行
 `./ios-proxy-on-linux/start.sh --cleanup`。构建方式、参数、前置条件、清理流程与验证清单见
 [`ios-proxy-on-linux/README.md`](ios-proxy-on-linux/README.md)。
 
@@ -307,10 +324,10 @@ GitHub Actions 在 push/PR 时执行公开树审计、Go 测试与构建检查�
 与各端压缩包打包校验；推送 `v*` 标签或手动触发 Release 工作流时，构建并发布：
 
 - `windows-proxy.zip`（含 `windows-proxy.exe`、启动器、证书脚本与模块 README）
-- `ios-cve-proxy.zip`（保留既有资产名，内含 `ios-proxy-on-windows/` 目录，包含
+- `ios-proxy-on-windows.zip`（内含 `ios-proxy-on-windows/` 目录，包含
   `rhodes-ios-proxy.exe`、启动器、后台/防火墙脚本与模块 README）
 - `ios-proxy-on-linux.zip`（含 `linux/amd64` 版 `rhodes-ios-proxy`、`start.sh` 与模块 README）
-- `android-proxy.zip`（含固定签名的 `android-app/RhodesProxy.apk` 与模块 README）
+- `android-proxy.zip`（含固定签名的 `android-proxy-app/RhodesProxy.apk` 与模块 README）
 - `SHA256SUMS`
 
 四个压缩包根目录均包含 `post-builder.html`、`docs/posts-config.md`、`LICENSE` 与
@@ -332,8 +349,10 @@ Windows、iOS 与 Linux 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构�
   关闭代理后需要重新开启。
 - `ios-proxy-on-windows` 与 `ios-proxy-on-linux` 仅支持低于 iOS/iPadOS `18.7.13` 与
   `27.3.1` 的未修补设备；修复后的系统不会受该实现影响，也不应尝试绕过。
-- `ios-proxy-on-linux` 只处理 IPv4 ARP 与单个显式指定的手机地址，不实现 IPv6/NDP；
-  实验 AP 的 IPv6 未关闭或目标域名存在 AAAA 时不能视为覆盖完整。
+- `ios-proxy-on-linux` 只处理所选目标的 IPv4 ARP、TCP/443 与 UDP/443，不自动全选或默认
+  接管整个子网；自动扫描仅支持接口只有一个 IPv4 地址且掩码长度不小于 `/23`，可能漏掉
+  未进入 ARP 表的设备，非交互环境必须显式传入 `--phone-ip`。它不实现 IPv6/NDP；实验 AP
+  的 IPv6 未关闭或目标域名存在 AAAA 时不能视为覆盖完整。
 - `ios-proxy-on-linux` 的 Release 预编译包仅提供 `linux/amd64`；其它架构需从源码构建。
 - 预编译 Windows 二进制未做代码签名，可能出现 SmartScreen 提示。
 - 本项目不保证任何第三方服务持续可用；接口变化可能需要更新兼容逻辑。
@@ -345,7 +364,7 @@ Windows、iOS 与 Linux 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构�
 
 ## English Summary
 
-Rhodes WebView Local Rewrite Toolkit is an unofficial, local research toolkit for
+罗德岛动态频道 - 贴文本地改写工具 is an unofficial, local research toolkit for
 rewriting a webview feed on Windows, Android and unpatched iOS/iPadOS. It contains a
 shared Go rewrite core, per-install certificate generation, a single-file offline
 configuration builder and Windows/Android/iOS proxy implementations.
@@ -353,9 +372,13 @@ configuration builder and Windows/Android/iOS proxy implementations.
 The iOS research proxy has two implementations: a Windows manual HTTP-CONNECT proxy in
 `ios-proxy-on-windows/` and a Linux transparent ARP/nftables implementation in
 `ios-proxy-on-linux/`. The Linux module requires root on an isolated L2 network,
-temporarily modifies host networking, and is released as `ios-proxy-on-linux.zip` with a
-prebuilt `linux/amd64` binary, launcher, module docs and the shared offline configuration
-builder. The existing release asset name `ios-cve-proxy.zip` is retained, with
+temporarily modifies host networking for explicitly listed or interactively selected
+targets, and is released as `ios-proxy-on-linux.zip` with a prebuilt `linux/amd64` binary,
+launcher, module docs and the shared offline configuration builder. Passing
+comma-separated `--phone-ip` values skips discovery; omitting it requires the interface
+to have a single IPv4 address (mask length at least `/23`), scans that subnet, and
+requires an interactive multi-select in the terminal. It never auto-selects all devices.
+The Windows iOS proxy bundle is released as `ios-proxy-on-windows.zip`, with
 `ios-proxy-on-windows/` inside the archive.
 
 The project has no affiliation with or authorization from Hypergryph or Yostar. Its

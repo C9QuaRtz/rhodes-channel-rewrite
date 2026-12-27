@@ -36,13 +36,14 @@ class PackageReleaseTests(unittest.TestCase):
             self.output_dir,
         )
         self.assertEqual(windows_zip, self.output_dir / "windows-proxy.zip")
-        self.assertEqual(ios_zip, self.output_dir / "ios-cve-proxy.zip")
+        self.assertEqual(ios_zip, self.output_dir / "ios-proxy-on-windows.zip")
         self.assertEqual(linux_zip, self.output_dir / "ios-proxy-on-linux.zip")
         self.assertEqual(android_zip, self.output_dir / "android-proxy.zip")
         self.assertTrue(windows_zip.is_file())
         self.assertTrue(ios_zip.is_file())
         self.assertTrue(linux_zip.is_file())
         self.assertTrue(android_zip.is_file())
+        self.assertFalse((self.output_dir / "ios-cve-proxy.zip").exists())
 
     def test_windows_bundle_contains_runtime_files(self):
         bundle = package_release.build_windows_bundle(
@@ -75,7 +76,7 @@ class PackageReleaseTests(unittest.TestCase):
         bundle = package_release.build_ios_bundle(
             package_release.ROOT,
             self.ios_exe,
-            self.output_dir / "ios-cve-proxy.zip",
+            self.output_dir / "ios-proxy-on-windows.zip",
         )
         with zipfile.ZipFile(bundle) as archive:
             self.assertIsNone(archive.testzip())
@@ -132,15 +133,15 @@ class PackageReleaseTests(unittest.TestCase):
             self.assertEqual(
                 set(archive.namelist()),
                 {
-                    "android-app/RhodesProxy.apk",
-                    "android-app/README.md",
+                    "android-proxy-app/RhodesProxy.apk",
+                    "android-proxy-app/README.md",
                     "post-builder.html",
                     "docs/posts-config.md",
                     "LICENSE",
                     "THIRD_PARTY_NOTICES.md",
                 },
             )
-            self.assertEqual(archive.read("android-app/RhodesProxy.apk"), b"PK-android")
+            self.assertEqual(archive.read("android-proxy-app/RhodesProxy.apk"), b"PK-android")
 
     def test_cli_builds_only_selected_bundle(self):
         result = package_release.main(
@@ -156,7 +157,7 @@ class PackageReleaseTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertTrue((self.output_dir / "android-proxy.zip").is_file())
         self.assertFalse((self.output_dir / "windows-proxy.zip").exists())
-        self.assertFalse((self.output_dir / "ios-cve-proxy.zip").exists())
+        self.assertFalse((self.output_dir / "ios-proxy-on-windows.zip").exists())
         self.assertFalse((self.output_dir / "ios-proxy-on-linux.zip").exists())
 
     def test_cli_builds_linux_bundle(self):

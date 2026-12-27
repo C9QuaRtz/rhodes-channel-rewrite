@@ -67,15 +67,15 @@ func TestParseIPv4Strict(t *testing.T) {
 	}
 }
 
-func TestValidatePhoneHostAndBroadcast(t *testing.T) {
+func TestValidateTargetHostAndBroadcast(t *testing.T) {
 	prefix := netip.MustParsePrefix("198.51.100.0/24")
 	local := netip.MustParseAddr("198.51.100.10")
-	if err := validatePhoneHost(netip.MustParseAddr("198.51.100.23"), local, prefix); err != nil {
-		t.Fatalf("valid phone rejected: %v", err)
+	if err := validateTargetHost(netip.MustParseAddr("198.51.100.23"), local, prefix); err != nil {
+		t.Fatalf("valid target rejected: %v", err)
 	}
-	for _, addr := range []string{"198.51.100.10", "198.51.100.0", "198.51.100.255"} {
-		if err := validatePhoneHost(netip.MustParseAddr(addr), local, prefix); err == nil {
-			t.Fatalf("phone %s should be rejected", addr)
+	for _, addr := range []string{"198.51.100.10", "198.51.100.0", "198.51.100.255", "203.0.113.5"} {
+		if err := validateTargetHost(netip.MustParseAddr(addr), local, prefix); err == nil {
+			t.Fatalf("target %s should be rejected", addr)
 		}
 	}
 	if got := broadcastAddr(netip.MustParsePrefix("198.51.100.16/28")); got.String() != "198.51.100.31" {
@@ -84,8 +84,59 @@ func TestValidatePhoneHostAndBroadcast(t *testing.T) {
 	if got := broadcastAddr(netip.MustParsePrefix("198.51.100.0/24")); got.String() != "198.51.100.255" {
 		t.Fatalf("broadcast(/24) = %s", got)
 	}
-	if err := validatePhoneHost(netip.MustParseAddr("198.51.100.23"), local, netip.MustParsePrefix("198.51.100.23/32")); err == nil {
+	if err := validateTargetHost(netip.MustParseAddr("198.51.100.23"), local, netip.MustParsePrefix("198.51.100.23/32")); err == nil {
 		t.Fatal("/32 should have no room for another host")
+	}
+}
+
+func TestValidateGatewayIP(t *testing.T) {
+	prefix := netip.MustParsePrefix("198.51.100.0/24")
+	local := netip.MustParseAddr("198.51.100.10")
+	targets := []netip.Addr{netip.MustParseAddr("198.51.100.23"), netip.MustParseAddr("198.51.100.24")}
+	if err := validateGatewayIP(netip.MustParseAddr("198.51.100.1"), local, prefix, targets); err != nil {
+		t.Fatalf("valid gateway rejected: %v", err)
+	}
+	for _, addr := range []string{"198.51.100.10", "198.51.100.0", "198.51.100.255", "198.51.100.23", "203.0.113.1"} {
+		if err := validateGatewayIP(netip.MustParseAddr(addr), local, prefix, targets); err == nil {
+			t.Fatalf("gateway %s should be rejected", addr)
+		}
+	}
+}
+
+func TestSelectInterfaceIPv4(t *testing.T) {
+	first := interfaceIPv4Address{
+		ip:     netip.MustParseAddr("198.51.100.10"),
+		prefix: netip.MustParsePrefix("198.51.100.0/24"),
+	}
+	second := interfaceIPv4Address{
+		ip:     netip.MustParseAddr("203.0.113.10"),
+		prefix: netip.MustParsePrefix("203.0.113.0/24"),
+	}
+	candidates := []interfaceIPv4Address{first, second}
+
+	if got, err := selectInterfaceIPv4("eth0", []interfaceIPv4Address{first}, nil); err != nil || got != first {
+		t.Fatalf("single subnet selection = %+v, %v", got, err)
+	}
+	if got, err := selectInterfaceIPv4("eth0", candidates, []netip.Addr{
+		netip.MustParseAddr("198.51.100.23"),
+		netip.MustParseAddr("198.51.100.24"),
+	}); err != nil || got != first {
+		t.Fatalf("target subnet selection = %+v, %v", got, err)
+	}
+	if _, err := selectInterfaceIPv4("eth0", candidates, nil); err == nil {
+		t.Fatal("multiple IPv4 addresses without explicit targets should fail")
+	}
+	if _, err := selectInterfaceIPv4("eth0", candidates, []netip.Addr{
+		netip.MustParseAddr("198.51.100.23"),
+		netip.MustParseAddr("203.0.113.24"),
+	}); err == nil {
+		t.Fatal("targets split across subnets should fail")
+	}
+	if _, err := selectInterfaceIPv4("eth0", candidates, []netip.Addr{netip.MustParseAddr("192.0.2.5")}); err == nil {
+		t.Fatal("target outside every subnet should fail")
+	}
+	if _, err := selectInterfaceIPv4("eth0", nil, nil); err == nil {
+		t.Fatal("interface without IPv4 should fail")
 	}
 }
 

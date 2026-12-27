@@ -27,7 +27,7 @@ Release 的 `windows-proxy.zip` 包含 `windows-proxy.exe`、启动器、证书�
 根目录或解压目录运行：
 
 ```powershell
-python windows-proxy\start.py --config rhodes-posts.json
+python windows-proxy\start.py
 ```
 
 启动流程：
@@ -43,7 +43,7 @@ python windows-proxy\start.py --config rhodes-posts.json
 仅从源码运行或修改代码后需要重新编译时，使用 `--build`（需要 Go 1.22+）：
 
 ```powershell
-python windows-proxy\start.py --config rhodes-posts.json --build
+python windows-proxy\start.py --build
 ```
 
 `stop.py` 用于启动器异常退出后的恢复：
@@ -64,7 +64,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows-proxy\uninstall-
 ## 启动器参数
 
 ```text
-python windows-proxy\start.py --config <rhodes-posts.json>
+python windows-proxy\start.py --config <path>
 python windows-proxy\start.py --cert-dir <certificate-directory>
 python windows-proxy\start.py --listen 127.0.0.1:8464
 python windows-proxy\start.py --build
@@ -74,6 +74,7 @@ python windows-proxy\start.py --skip-ca-check   # 仅测试
 ```
 
 `--no-set-proxy` 不修改 PAC，适合使用 `curl -x` 手动验证本机代理。
+不传 `--config` 时默认读取仓库或解压目录根层的 `rhodes-posts.json`。
 
 ## 代理行为
 
@@ -93,7 +94,7 @@ python windows-proxy\start.py --skip-ca-check   # 仅测试
 ```text
 -listen 127.0.0.1:8464
 -targets ak-webview.hypergryph.com   # 当前动态证书仅支持单个目标
--config rhodes-posts.json
+-config <path>                       # 可选；默认当前目录 rhodes-posts.json
 -cert-dir <certificate-directory>
 -init-certs                          # 生成/更新证书后退出
 -validate-config rhodes-posts.json   # 校验配置后退出

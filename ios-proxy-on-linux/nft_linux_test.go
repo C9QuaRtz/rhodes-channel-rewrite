@@ -11,7 +11,7 @@ import (
 )
 
 func TestBuildNFTRules(t *testing.T) {
-	rules := buildNFTRules("eth0", "198.51.100.23", 8463)
+	rules := buildNFTRules("eth0", []string{"198.51.100.23"}, 8463)
 	for _, wanted := range []string{
 		"table ip rhodes_arp {",
 		`iifname "eth0" ip saddr 198.51.100.23 tcp dport 443 redirect to :8463`,
@@ -29,23 +29,74 @@ func TestBuildNFTRules(t *testing.T) {
 	}
 }
 
+func TestBuildNFTRulesMultipleTargets(t *testing.T) {
+	rules := buildNFTRules("eth0", []string{"198.51.100.24", "198.51.100.23", "198.51.100.23"}, 8463)
+	for _, wanted := range []string{
+		`iifname "eth0" ip saddr { 198.51.100.23, 198.51.100.24 } tcp dport 443 redirect to :8463`,
+		`iifname "eth0" ip saddr { 198.51.100.23, 198.51.100.24 } udp dport 443 reject`,
+		`iifname "eth0" tcp dport 8463 ip saddr != { 198.51.100.23, 198.51.100.24 } drop`,
+	} {
+		if !strings.Contains(rules, wanted) {
+			t.Fatalf("rules missing %q %s", wanted, rules)
+		}
+	}
+	for _, forbidden := range []string{"flush ruleset", "0.0.0.0/0", "/24", "/23", "masquerade"} {
+		if strings.Contains(strings.ToLower(rules), forbidden) {
+			t.Fatalf("rules unexpectedly contain %q %s", forbidden, rules)
+		}
+	}
+}
+
+func TestBuildNFTRulesEmptyTargetsFailsClosed(t *testing.T) {
+	rules := buildNFTRules("eth0", nil, 8463)
+	if rules != "table ip rhodes_arp {}\n" {
+		t.Fatalf("empty targets should produce no match rules, got %q", rules)
+	}
+}
+
 func TestBuildFirewallRules(t *testing.T) {
-	input, forward := buildFirewallRules("eth0", "198.51.100.23", 8463)
-	inputArgs := strings.Join(input.insertArgs(), " ")
+	input, forward := buildFirewallRules("eth0", []string{"198.51.100.23"}, 8463)
+	if len(input) != 1 || len(forward) != 1 {
+		t.Fatalf("rules = %d input, %d forward; want 1 each", len(input), len(forward))
+	}
+	inputArgs := strings.Join(input[0].insertArgs(), " ")
 	wantInput := "-w -I INPUT 1 -i eth0 -s 198.51.100.23 -p tcp --dport 8463 -m comment --comment rhodes_arp_proxy -j ACCEPT"
 	if inputArgs != wantInput {
 		t.Fatalf("input rule = %q, want %q", inputArgs, wantInput)
 	}
-	forwardArgs := strings.Join(forward.insertArgs(), " ")
+	forwardArgs := strings.Join(forward[0].insertArgs(), " ")
 	wantForward := "-w -I FORWARD 1 -i eth0 -s 198.51.100.23 -m comment --comment rhodes_arp_proxy -j ACCEPT"
 	if forwardArgs != wantForward {
 		t.Fatalf("forward rule = %q, want %q", forwardArgs, wantForward)
 	}
-	for _, rule := range []firewallRule{input, forward} {
+	for _, rule := range append(input, forward...) {
 		for _, args := range [][]string{rule.checkArgs(), rule.deleteArgs()} {
 			if strings.Contains(strings.Join(args, " "), "-F") {
 				t.Fatalf("rule must not flush chains: %v", args)
 			}
+		}
+	}
+}
+
+func TestBuildFirewallRulesMultipleTargets(t *testing.T) {
+	input, forward := buildFirewallRules("eth0", []string{"198.51.100.24", "198.51.100.23", "198.51.100.24"}, 8463)
+	if len(input) != 2 || len(forward) != 2 {
+		t.Fatalf("rules = %d input, %d forward; want 2 each", len(input), len(forward))
+	}
+	wantInput := []string{
+		"-w -I INPUT 1 -i eth0 -s 198.51.100.23 -p tcp --dport 8463 -m comment --comment rhodes_arp_proxy -j ACCEPT",
+		"-w -I INPUT 1 -i eth0 -s 198.51.100.24 -p tcp --dport 8463 -m comment --comment rhodes_arp_proxy -j ACCEPT",
+	}
+	wantForward := []string{
+		"-w -I FORWARD 1 -i eth0 -s 198.51.100.23 -m comment --comment rhodes_arp_proxy -j ACCEPT",
+		"-w -I FORWARD 1 -i eth0 -s 198.51.100.24 -m comment --comment rhodes_arp_proxy -j ACCEPT",
+	}
+	for i := range wantInput {
+		if got := strings.Join(input[i].insertArgs(), " "); got != wantInput[i] {
+			t.Fatalf("input[%d] = %q, want %q", i, got, wantInput[i])
+		}
+		if got := strings.Join(forward[i].insertArgs(), " "); got != wantForward[i] {
+			t.Fatalf("forward[%d] = %q, want %q", i, got, wantForward[i])
 		}
 	}
 }
@@ -141,18 +192,22 @@ func TestApplyFirewallRulesScoped(t *testing.T) {
 			return "", nil
 		}
 	}
-	input, forward := buildFirewallRules("eth0", "198.51.100.23", 8463)
+	input, forward := buildFirewallRules("eth0", []string{"198.51.100.23", "198.51.100.24"}, 8463)
 	if err := applyFirewallRules(input, forward); err != nil {
 		t.Fatal(err)
 	}
-	if len(inserted) != 2 {
-		t.Fatalf("inserted %d rules, want 2: %v", len(inserted), inserted)
+	if len(inserted) != 4 {
+		t.Fatalf("inserted %d rules, want 4: %v", len(inserted), inserted)
 	}
-	if !strings.Contains(inserted[0], "-I INPUT 1 -i eth0 -s 198.51.100.23 -p tcp --dport 8463") {
-		t.Fatalf("unexpected input rule: %s", inserted[0])
-	}
-	if !strings.Contains(inserted[1], "-I FORWARD 1 -i eth0 -s 198.51.100.23") {
-		t.Fatalf("unexpected forward rule: %s", inserted[1])
+	for i, target := range []string{"198.51.100.23", "198.51.100.24"} {
+		inputRule := inserted[i*2]
+		forwardRule := inserted[i*2+1]
+		if !strings.Contains(inputRule, "-I INPUT 1 -i eth0 -s "+target+" -p tcp --dport 8463") {
+			t.Fatalf("unexpected input rule for %s: %s", target, inputRule)
+		}
+		if !strings.Contains(forwardRule, "-I FORWARD 1 -i eth0 -s "+target) {
+			t.Fatalf("unexpected forward rule for %s: %s", target, forwardRule)
+		}
 	}
 }
 

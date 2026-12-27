@@ -10,7 +10,7 @@ Required tools:
 Optional release signing:
   ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
   ANDROID_KEY_PASSWORD. Without them, a local debug keystore is generated under
-  android-app/build/ and ignored by Git.
+  android-proxy-app/build/ and ignored by Git.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = ROOT / "android-app"
+APP = ROOT / "android-proxy-app"
 BUILD = APP / "build"
 DEFAULT_OUTPUT = BUILD / "RhodesProxy.apk"
 

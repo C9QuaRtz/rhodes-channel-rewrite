@@ -34,20 +34,20 @@
 
 ## 启动
 
-Release 的 `ios-cve-proxy.zip` 内包含 `ios-proxy-on-windows/` 目录，其中有
+Release 的 `ios-proxy-on-windows.zip` 内包含 `ios-proxy-on-windows/` 目录，其中有
 `rhodes-ios-proxy.exe`、启动器、后台与防火墙脚本、模块 README；压缩包根层另有
 `post-builder.html`、`docs/posts-config.md` 与许可文件。解压后把 `rhodes-posts.json`
 放在解压目录根层，在仓库根目录或解压目录运行：
 
 ```powershell
-python ios-proxy-on-windows\start.py --config rhodes-posts.json
+python ios-proxy-on-windows\start.py
 ```
 
 启动器默认直接运行 `ios-proxy-on-windows\rhodes-ios-proxy.exe`。仅从源码运行或修改代码后需要
 重新编译时，传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
-python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
+python ios-proxy-on-windows\start.py --build
 ```
 
 可选参数：
@@ -55,7 +55,7 @@ python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
 ```text
 --host 0.0.0.0
 --port 8463
---config rhodes-posts.json
+--config <path>          # 可选；默认解压/仓库根目录 rhodes-posts.json
 --targets ak-webview.hypergryph.com
 --build                  # 从源码重新构建（需要 Go 1.22+）
 --no-build               # 兼容旧参数；当前默认直接使用已有可执行文件
@@ -63,18 +63,20 @@ python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
 --insecure-upstream      # 仅测试：跳过代理到上游的证书校验
 ```
 
-`start.py` 始终要求有效配置；文件缺失或非法时退出。默认监听保持 `0.0.0.0:8463`；如只在
-本机测试，可显式使用 `--host 127.0.0.1`。
+`start.py` 默认读取解压/仓库根目录的 `rhodes-posts.json`，也可用 `--config <path>` 覆盖；
+始终要求有效配置，文件缺失或非法时退出。默认监听保持 `0.0.0.0:8463`；如只在本机测试，
+可显式使用 `--host 127.0.0.1`。
 
 后台启动与 PID 管理可使用：
 
 ```powershell
-pwsh -File ios-proxy-on-windows\run.ps1 -Config rhodes-posts.json
-pwsh -File ios-proxy-on-windows\run.ps1 -Config rhodes-posts.json -Build
+pwsh -File ios-proxy-on-windows\run.ps1
+pwsh -File ios-proxy-on-windows\run.ps1 -Build
 pwsh -File ios-proxy-on-windows\stop.ps1
 ```
 
-`run.ps1` 默认直接使用已有可执行文件；需要从源码重新构建时加 `-Build`。
+`run.ps1` 默认直接使用已有可执行文件；需要从源码重新构建时加 `-Build`。它默认读取解压/
+仓库根目录的 `rhodes-posts.json`，可用 `-Config <path>` 覆盖。
 
 ## iPhone 设置
 
@@ -111,14 +113,19 @@ pwsh -File ios-proxy-on-windows\stop.ps1
 - **Windows（本模块）**：作为普通 HTTP `CONNECT` 代理运行，需要在 iPhone 的 Wi-Fi
   设置中手动填写代理服务器和端口 `8463`；PC 不需要 root，也不修改路由器、ARP、nftables
   或系统转发设置。启动与构建使用 `start.py`，后台管理使用 `run.ps1` / `stop.ps1`。
-  发布包为 `ios-cve-proxy.zip`。
+  发布包为 `ios-proxy-on-windows.zip`。
 - **Linux（透明模块）**：iPhone 不配置任何代理或 CA；Linux 须位于同一二层局域网（最好
   有线接入隔离 AP），以 root 运行（`start.sh` 在非 root 时自动 sudo），通过单向 ARP 回复 +
-  独立 nftables 表把该手机的 TCP/443 重定向到本地透明监听器并拒绝 UDP/443；需要显式指定
-  网卡 `--iface` 和单个手机地址 `--phone-ip`。启动使用
-  `./ios-proxy-on-linux/start.sh --iface ... --phone-ip ... --config ...`，按 `Ctrl+C`
-  安全恢复网络状态；更适合受控隔离的 AP/实验网络，且要求关闭 AP 的 IPv6 或确认目标域名
-  没有 AAAA。发布包为 `ios-proxy-on-linux.zip`（`linux/amd64` 预编译二进制）。
+  独立 nftables 表把所选目标的 TCP/443 重定向到本地透明监听器并拒绝 UDP/443。网卡
+  `--iface` 必填；`--phone-ip` 可传入一个或多个逗号分隔地址并跳过扫描，省略时会扫描接口
+  所在 IPv4 子网并要求在终端交互式多选（不会自动全选；自动扫描要求接口只有一个 IPv4
+  地址且掩码长度不小于 `/23`）。启动示例：
+  `./ios-proxy-on-linux/start.sh --iface ...`（扫描后多选）或
+  `./ios-proxy-on-linux/start.sh --iface ... --phone-ip 198.51.100.23,198.51.100.24`
+  （显式目标，跳过扫描）。选中多台即全部透明接管，只应选择本人拥有或获授权的设备。按
+  `Ctrl+C` 安全恢复所有目标的网络状态；更适合受控隔离的 AP/实验网络，且要求关闭 AP 的
+  IPv6 或确认目标域名没有 AAAA。发布包为 `ios-proxy-on-linux.zip`
+  （`linux/amd64` 预编译二进制）。
 - 两者目标设备与适用范围相同：仅限本人拥有、低于 iOS/iPadOS `18.7.13` 与 `27.3.1`
   的未修补测试设备。
 

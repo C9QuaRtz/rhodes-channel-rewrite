@@ -118,7 +118,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          python3 android-app/build_apk.py --output dist/RhodesProxy.apk
+          python3 android-proxy-app/build_apk.py --output dist/RhodesProxy.apk
       - name: Package Android bundle
         run: |
           python3 scripts/package_release.py --bundle android --android-apk dist/RhodesProxy.apk --output-dir dist
@@ -144,7 +144,7 @@ jobs:
       - name: Create checksums
         run: |
           cd artifacts
-          sha256sum windows-proxy.zip ios-cve-proxy.zip ios-proxy-on-linux.zip android-proxy.zip > SHA256SUMS
+          sha256sum windows-proxy.zip ios-proxy-on-windows.zip ios-proxy-on-linux.zip android-proxy.zip > SHA256SUMS
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -152,7 +152,7 @@ jobs:
         run: |
           assets=(
             artifacts/windows-proxy.zip
-            artifacts/ios-cve-proxy.zip
+            artifacts/ios-proxy-on-windows.zip
             artifacts/ios-proxy-on-linux.zip
             artifacts/android-proxy.zip
             artifacts/SHA256SUMS

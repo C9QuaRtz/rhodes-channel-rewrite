@@ -19,7 +19,7 @@ func logf(format string, args ...any) {
 
 type transparentOptions struct {
 	Interface  string
-	PhoneIP    string
+	PhoneIPs   string
 	GatewayIP  string
 	ListenAddr string
 	StateFile  string
@@ -28,8 +28,8 @@ type transparentOptions struct {
 }
 
 func main() {
-	ifaceFlag := flag.String("iface", "", "network interface toward the test iPhone (required)")
-	phoneIPFlag := flag.String("phone-ip", "", "single target iPhone IPv4 address (required)")
+	ifaceFlag := flag.String("iface", "", "network interface toward the test devices (required)")
+	phoneIPFlag := flag.String("phone-ip", "", "optional comma-separated target IPv4 addresses; if omitted, scan the LAN and prompt for multi-select")
 	gatewayIPFlag := flag.String("gateway", "", "gateway IPv4 (default: inferred from the default route)")
 	listenAddr := flag.String("addr", "0.0.0.0:8463", "transparent listener address")
 	configPath := flag.String("config", "rhodes-posts.json", "rhodes-posts.json path (required)")
@@ -63,7 +63,7 @@ func main() {
 
 	opts := transparentOptions{
 		Interface:  strings.TrimSpace(*ifaceFlag),
-		PhoneIP:    strings.TrimSpace(*phoneIPFlag),
+		PhoneIPs:   strings.TrimSpace(*phoneIPFlag),
 		GatewayIP:  strings.TrimSpace(*gatewayIPFlag),
 		ListenAddr: strings.TrimSpace(*listenAddr),
 		StateFile:  strings.TrimSpace(*stateFileFlag),

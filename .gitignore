@@ -10,7 +10,7 @@
 !/shared/
 !/windows-proxy/
 !/android-proxy/
-!/android-app/
+!/android-proxy-app/
 !/ios-proxy-on-windows/
 !/ios-proxy-on-linux/
 !/post-builder/

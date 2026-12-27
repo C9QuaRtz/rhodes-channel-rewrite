@@ -9,11 +9,12 @@ DEFAULT_TARGET="ak-webview.hypergryph.com"
 
 usage() {
     cat <<EOF
-用法: ./start.sh --iface <网卡> --phone-ip <IPv4> [选项]
+用法: ./start.sh --iface <网卡> [--phone-ip <IPv4,...>] [选项]
 
-常用选项:
-  --iface <name>          通向测试 iPhone 的网络接口（透明模式必填）
-  --phone-ip <ipv4>       仅处理这一台测试 iPhone 的 IPv4 地址（必填）
+主要参数:
+  --iface <name>          通向测试设备的网络接口（透明模式必填）
+  --phone-ip <ipv4,...>   可选：显式指定一台或多台目标 IPv4（逗号分隔），跳过扫描与选择
+                          省略时扫描接口所在 IPv4 子网，并要求在终端交互式多选
   --config <path>         rhodes-posts.json 路径（默认相对项目/解压根目录 rhodes-posts.json）
   --build                 启动前从源码重新构建（需要 Go 1.22+）
   --no-build              明确使用已有可执行文件（默认行为，与 --build 互斥）
@@ -28,6 +29,14 @@ usage() {
   --state-file <path>     状态文件路径（默认 /run/rhodes-arp-proxy/state.json）
   --validate-config <path> 校验配置 JSON 后退出
   -h, --help              显示此帮助
+
+扫描与多选:
+  - 未传 --phone-ip 时，程序会读取邻居表并向接口所在 IPv4 子网发送探测，列出扫描到的
+    IP 与 MAC；必须由你在终端输入设备编号（可多选，如 1,3 或 1-3），不会自动全选。
+  - 自动扫描要求接口只有一个 IPv4 地址且掩码长度不小于 /23；更大的子网或非交互环境请
+    显式传 --phone-ip。
+  - 仅可选择你本人拥有或已获授权的设备。所有被选中的设备都会被透明接管，请勿全选或
+    选择无关设备。
 
 说明:
   - 透明模式需要 root；非 root 运行时会自动通过 sudo 提权。

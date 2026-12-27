@@ -101,9 +101,9 @@ def build_linux_bundle(root: Path, linux_exe: Path, output_path: Path) -> Path:
 
 def build_android_bundle(root: Path, android_apk: Path, output_path: Path) -> Path:
     entries: list[tuple[Path, str]] = []
-    _add_verified(entries, android_apk, "android-app/RhodesProxy.apk")
+    _add_verified(entries, android_apk, "android-proxy-app/RhodesProxy.apk")
     for name in ANDROID_SUPPORT_FILES:
-        _add_verified(entries, root / "android-app" / name, f"android-app/{name}")
+        _add_verified(entries, root / "android-proxy-app" / name, f"android-proxy-app/{name}")
     entries.extend(_shared_entries(root))
     return _write_zip(output_path, entries)
 
@@ -117,7 +117,7 @@ def package_release(
     output_dir: Path,
 ) -> tuple[Path, Path, Path, Path]:
     windows_bundle = build_windows_bundle(root, windows_exe, output_dir / "windows-proxy.zip")
-    ios_bundle = build_ios_bundle(root, ios_exe, output_dir / "ios-cve-proxy.zip")
+    ios_bundle = build_ios_bundle(root, ios_exe, output_dir / "ios-proxy-on-windows.zip")
     linux_bundle = build_linux_bundle(root, linux_exe, output_dir / "ios-proxy-on-linux.zip")
     android_bundle = build_android_bundle(root, android_apk, output_dir / "android-proxy.zip")
     return windows_bundle, ios_bundle, linux_bundle, android_bundle
@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
                 build_ios_bundle(
                     ROOT,
                     Path(args.ios_exe).expanduser().resolve(),
-                    output_dir / "ios-cve-proxy.zip",
+                    output_dir / "ios-proxy-on-windows.zip",
                 )
             )
         if "linux" in selected:

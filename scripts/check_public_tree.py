@@ -21,7 +21,7 @@ ALLOWED_ROOT_FILES = {
 }
 ALLOWED_ROOTS = {
     ".github",
-    "android-app",
+    "android-proxy-app",
     "android-proxy",
     "docs",
     "ios-proxy-on-linux",

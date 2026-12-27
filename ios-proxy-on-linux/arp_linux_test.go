@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -115,6 +117,166 @@ func TestValidateNeighborMACs(t *testing.T) {
 	}
 	if err := validateNeighborMACs(ifaceMAC, net.HardwareAddr{0, 0, 0, 0, 0, 0}, gatewayMAC); err == nil {
 		t.Fatal("zero phone MAC should fail")
+	}
+}
+
+func TestBuildMultiTargetARPFrames(t *testing.T) {
+	ifaceMAC := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
+	gatewayMAC := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x03}
+	gatewayIP := netip.MustParseAddr("198.51.100.1")
+	targets := []arpTarget{
+		{IP: netip.MustParseAddr("198.51.100.23"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x02}},
+		{IP: netip.MustParseAddr("198.51.100.24"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x04}},
+	}
+
+	poisonFrames, err := buildPoisonFrames(ifaceMAC, gatewayIP, targets)
+	if err != nil {
+		t.Fatalf("buildPoisonFrames: %v", err)
+	}
+	if len(poisonFrames) != len(targets) {
+		t.Fatalf("poison frames = %d, want %d", len(poisonFrames), len(targets))
+	}
+	restoreFrames, err := buildRestoreFrames(ifaceMAC, gatewayMAC, gatewayIP, targets)
+	if err != nil {
+		t.Fatalf("buildRestoreFrames: %v", err)
+	}
+	if len(restoreFrames) != len(targets) {
+		t.Fatalf("restore frames = %d, want %d", len(restoreFrames), len(targets))
+	}
+	for i, target := range targets {
+		poison := poisonFrames[i]
+		if !bytes.Equal(poison[0:6], target.MAC) || !bytes.Equal(poison[22:28], ifaceMAC) ||
+			!bytes.Equal(poison[28:32], gatewayIP.AsSlice()) || !bytes.Equal(poison[38:42], target.IP.AsSlice()) {
+			t.Fatalf("poison frame[%d] fields unexpected: %v", i, poison)
+		}
+		restore := restoreFrames[i]
+		if !bytes.Equal(restore[0:6], target.MAC) || !bytes.Equal(restore[22:28], gatewayMAC) ||
+			!bytes.Equal(restore[38:42], target.IP.AsSlice()) {
+			t.Fatalf("restore frame[%d] fields unexpected: %v", i, restore)
+		}
+	}
+	if _, err := buildPoisonFrames(ifaceMAC, gatewayIP, nil); err == nil {
+		t.Fatal("empty target set should fail")
+	}
+	if _, err := buildRestoreFrames(ifaceMAC, gatewayMAC, gatewayIP, nil); err == nil {
+		t.Fatal("empty restore target set should fail")
+	}
+}
+
+func TestValidateSpoofTargets(t *testing.T) {
+	ifaceMAC := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
+	gatewayMAC := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x03}
+	gatewayIP := netip.MustParseAddr("198.51.100.1")
+	validTargets := []arpTarget{
+		{IP: netip.MustParseAddr("198.51.100.23"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x02}},
+		{IP: netip.MustParseAddr("198.51.100.24"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x04}},
+	}
+	if err := validateSpoofTargets(ifaceMAC, gatewayMAC, gatewayIP, validTargets); err != nil {
+		t.Fatalf("valid targets rejected: %v", err)
+	}
+	if err := validateSpoofTargets(ifaceMAC, gatewayMAC, gatewayIP, nil); err == nil {
+		t.Fatal("empty target list should fail")
+	}
+
+	cases := map[string]func([]arpTarget){
+		"interface mac": func(targets []arpTarget) { targets[0].MAC = append(net.HardwareAddr(nil), ifaceMAC...) },
+		"gateway mac":   func(targets []arpTarget) { targets[0].MAC = append(net.HardwareAddr(nil), gatewayMAC...) },
+		"zero mac":      func(targets []arpTarget) { targets[0].MAC = net.HardwareAddr{0, 0, 0, 0, 0, 0} },
+		"multicast mac": func(targets []arpTarget) { targets[0].MAC = net.HardwareAddr{0x01, 0x00, 0x5e, 0, 0, 1} },
+		"gateway ip":    func(targets []arpTarget) { targets[0].IP = gatewayIP },
+		"duplicate ip":  func(targets []arpTarget) { targets[1].IP = targets[0].IP },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			targets := append([]arpTarget(nil), validTargets...)
+			for i := range targets {
+				targets[i].MAC = append(net.HardwareAddr(nil), targets[i].MAC...)
+			}
+			mutate(targets)
+			if err := validateSpoofTargets(ifaceMAC, gatewayMAC, gatewayIP, targets); err == nil {
+				t.Fatal("invalid target set should fail")
+			}
+		})
+	}
+}
+
+func TestIsUsableNeighborMAC(t *testing.T) {
+	ifaceMAC := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
+	gatewayMAC := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x03}
+	valid := net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x02}
+	if !isUsableNeighborMAC(valid, ifaceMAC, gatewayMAC) {
+		t.Fatal("valid target MAC rejected")
+	}
+	if !isUsableNeighborMAC(valid, ifaceMAC, nil) {
+		t.Fatal("valid target MAC rejected without gateway MAC")
+	}
+	for _, mac := range []net.HardwareAddr{
+		nil,
+		{0x02, 0x00, 0x00, 0x00, 0x00},
+		{0, 0, 0, 0, 0, 0},
+		{0x01, 0x00, 0x5e, 0x00, 0x00, 0x01},
+		ifaceMAC,
+		gatewayMAC,
+	} {
+		if isUsableNeighborMAC(mac, ifaceMAC, gatewayMAC) {
+			t.Fatalf("MAC %v should be rejected", mac)
+		}
+	}
+}
+
+func TestReadInterfaceARPEntries(t *testing.T) {
+	oldRoot := procNetRoot
+	procNetRoot = t.TempDir()
+	defer func() { procNetRoot = oldRoot }()
+
+	const table = `IP address       HW type     Flags       HW address            Mask     Device
+198.51.100.23    0x1         0x2         02:00:00:00:00:02     *        eth0
+198.51.100.24    0x1         0x0         02:00:00:00:00:04     *        eth0
+198.51.100.25    0x1         0x2         02:00:00:00:00:05     *        eth1
+`
+	if err := os.WriteFile(filepath.Join(procNetRoot, "arp"), []byte(table), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := readInterfaceARPEntries("eth0")
+	if err != nil {
+		t.Fatalf("readInterfaceARPEntries: %v", err)
+	}
+	if len(entries) != 1 || entries["198.51.100.23"].String() != "02:00:00:00:00:02" {
+		t.Fatalf("entries = %v", entries)
+	}
+	if err := os.Remove(filepath.Join(procNetRoot, "arp")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readInterfaceARPEntries("eth0"); err == nil {
+		t.Fatal("missing arp table should fail")
+	}
+}
+
+func TestParseStateARPTargets(t *testing.T) {
+	state := transparentState{
+		Targets: []transparentTarget{
+			{IP: "198.51.100.23", MAC: "02:00:00:00:00:02"},
+			{IP: "198.51.100.24", MAC: "02:00:00:00:00:04"},
+		},
+	}
+	targets, err := parseStateARPTargets(state)
+	if err != nil {
+		t.Fatalf("parseStateARPTargets: %v", err)
+	}
+	if len(targets) != 2 || targets[0].MAC.String() != "02:00:00:00:00:02" ||
+		targets[1].IP.String() != "198.51.100.24" {
+		t.Fatalf("targets = %+v", targets)
+	}
+	legacy := transparentState{PhoneIP: "198.51.100.23", PhoneMAC: "02:00:00:00:00:02"}
+	legacyTargets, err := parseStateARPTargets(legacy)
+	if err != nil || len(legacyTargets) != 1 {
+		t.Fatalf("legacy targets = %+v, %v", legacyTargets, err)
+	}
+	if _, err := parseStateARPTargets(transparentState{}); err == nil {
+		t.Fatal("state without targets should fail")
+	}
+	if _, err := parseStateARPTargets(transparentState{Targets: []transparentTarget{{IP: "198.51.100.23"}}}); err == nil {
+		t.Fatal("target without MAC should fail")
 	}
 }
 

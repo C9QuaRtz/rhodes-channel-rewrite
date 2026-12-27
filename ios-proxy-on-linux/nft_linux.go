@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,7 +43,42 @@ func runCommand(name string, stdin []byte, args ...string) (string, error) {
 	return strings.TrimSpace(output.String()), err
 }
 
-func buildNFTRules(iface, phoneIP string, listenPort int) string {
+func sanitizeTargetIPs(targetIPs []string) []string {
+	seen := make(map[string]struct{}, len(targetIPs))
+	addrs := make([]netip.Addr, 0, len(targetIPs))
+	for _, raw := range targetIPs {
+		addr, err := parseIPv4Strict(raw)
+		if err != nil {
+			continue
+		}
+		key := addr.String()
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		addrs = append(addrs, addr)
+	}
+	sortIPv4Addrs(addrs)
+	out := make([]string, len(addrs))
+	for i, addr := range addrs {
+		out[i] = addr.String()
+	}
+	return out
+}
+
+func nftAddrSet(targets []string) string {
+	if len(targets) == 1 {
+		return targets[0]
+	}
+	return "{ " + strings.Join(targets, ", ") + " }"
+}
+
+func buildNFTRules(iface string, targetIPs []string, listenPort int) string {
+	targets := sanitizeTargetIPs(targetIPs)
+	if !safeInterfaceName(iface) || len(targets) == 0 {
+		return fmt.Sprintf("table ip %s {}\n", nftTableName)
+	}
+	addrSet := nftAddrSet(targets)
 	return fmt.Sprintf(`table ip %s {
 	chain prerouting {
 		type nat hook prerouting priority dstnat; policy accept;
@@ -57,7 +93,7 @@ func buildNFTRules(iface, phoneIP string, listenPort int) string {
 		iifname "%s" tcp dport %d ip saddr != %s drop
 	}
 }
-`, nftTableName, iface, phoneIP, listenPort, iface, phoneIP, iface, listenPort, phoneIP)
+`, nftTableName, iface, addrSet, listenPort, iface, addrSet, iface, listenPort, addrSet)
 }
 
 func validateNFTRules(rules string) error {
@@ -113,20 +149,26 @@ func commandError(action string, err error, output string) error {
 	return fmt.Errorf("%s: %w: %s", action, err, output)
 }
 
-func buildFirewallRules(iface, phoneIP string, listenPort int) (input, forward firewallRule) {
-	input = firewallRule{
-		Chain: "INPUT",
-		Match: []string{
-			"-i", iface, "-s", phoneIP, "-p", "tcp", "--dport", strconv.Itoa(listenPort),
-			"-m", "comment", "--comment", firewallComment, "-j", "ACCEPT",
-		},
+func buildFirewallRules(iface string, targetIPs []string, listenPort int) (input, forward []firewallRule) {
+	targets := sanitizeTargetIPs(targetIPs)
+	if !safeInterfaceName(iface) || len(targets) == 0 {
+		return nil, nil
 	}
-	forward = firewallRule{
-		Chain: "FORWARD",
-		Match: []string{
-			"-i", iface, "-s", phoneIP,
-			"-m", "comment", "--comment", firewallComment, "-j", "ACCEPT",
-		},
+	for _, targetIP := range targets {
+		input = append(input, firewallRule{
+			Chain: "INPUT",
+			Match: []string{
+				"-i", iface, "-s", targetIP, "-p", "tcp", "--dport", strconv.Itoa(listenPort),
+				"-m", "comment", "--comment", firewallComment, "-j", "ACCEPT",
+			},
+		})
+		forward = append(forward, firewallRule{
+			Chain: "FORWARD",
+			Match: []string{
+				"-i", iface, "-s", targetIP,
+				"-m", "comment", "--comment", firewallComment, "-j", "ACCEPT",
+			},
+		})
 	}
 	return input, forward
 }
@@ -165,11 +207,40 @@ func applyFirewallRule(rule firewallRule) error {
 	return nil
 }
 
-func applyFirewallRules(input, forward firewallRule) error {
-	if err := applyFirewallRule(input); err != nil {
-		return err
+func applyFirewallRules(input, forward []firewallRule) error {
+	count := len(input)
+	if len(forward) > count {
+		count = len(forward)
 	}
-	return applyFirewallRule(forward)
+	if count > 0 {
+		nonEmpty := 0
+		for _, rules := range [][]firewallRule{input, forward} {
+			for _, rule := range rules {
+				if !rule.empty() {
+					nonEmpty++
+				}
+			}
+		}
+		if nonEmpty > 0 {
+			if _, err := lookPath("iptables"); err != nil {
+				logf("warning: iptables not found; skipping %d scoped firewall ACCEPT rule(s)", nonEmpty)
+				return nil
+			}
+		}
+	}
+	for i := 0; i < count; i++ {
+		if i < len(input) {
+			if err := applyFirewallRule(input[i]); err != nil {
+				return err
+			}
+		}
+		if i < len(forward) {
+			if err := applyFirewallRule(forward[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func removeFirewallRule(rule firewallRule) error {
@@ -199,8 +270,25 @@ func removeFirewallRule(rule firewallRule) error {
 	return nil
 }
 
-func removeFirewallRules(input, forward firewallRule) error {
-	return errors.Join(removeFirewallRule(input), removeFirewallRule(forward))
+func removeFirewallRules(input, forward []firewallRule) error {
+	count := len(input)
+	if len(forward) > count {
+		count = len(forward)
+	}
+	var errs []error
+	for i := 0; i < count; i++ {
+		if i < len(input) {
+			if err := removeFirewallRule(input[i]); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if i < len(forward) {
+			if err := removeFirewallRule(forward[i]); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func sysctlPath(parts ...string) string {
