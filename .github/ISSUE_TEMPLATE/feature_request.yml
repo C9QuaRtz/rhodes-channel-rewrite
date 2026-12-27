@@ -1,0 +1,57 @@
+name: 功能建议
+description: 提出功能、易用性、文档或工程流程改进建议
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 请勿在建议中粘贴真实 IP/MAC、设备序列号、证书/私钥、`rhodes-posts.json`、完整日志或凭据。
+        > 涉及安全漏洞的内容请使用私密报告渠道，不要创建公开 Issue。
+        > 本项目仅支持本人拥有或获明确授权的设备与受控网络；不接受绕过授权或扩大攻击面的建议。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认没有重复建议。
+          required: true
+        - label: 内容已脱敏，不包含真实网络信息、配置、日志或凭据。
+          required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 建议范围
+      options:
+        - Windows 本地代理 (windows-proxy)
+        - iOS Windows 手动代理 (ios-proxy-on-windows)
+        - iOS Linux 透明代理 (ios-proxy-on-linux)
+        - Android 应用/代理 (android-proxy-app)
+        - 配置构建器 (post-builder)
+        - 打包、CI 或 Release
+        - 文档与社区流程
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 描述当前使用场景、痛点或维护困难，不要附带敏感信息。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+      description: 说明期望行为、交互或文档结构；如涉及 Release，请说明是否影响命名、runtime/ 布局或 v 版本前缀。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案与取舍
+      description: 是否考虑过其他做法？对兼容性、安全性、依赖或维护成本的影响是什么？
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可提供脱敏后的示意图或参考开源项目，但不要粘贴官方素材或无许可证代码。

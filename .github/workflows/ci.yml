@@ -61,6 +61,8 @@ jobs:
         shell: pwsh
         env:
           CGO_ENABLED: "0"
+          GOOS: "windows"
+          GOARCH: "amd64"
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Push-Location windows-proxy
@@ -72,7 +74,7 @@ jobs:
       - name: Validate release bundles
         shell: pwsh
         run: |
-          python scripts/package_release.py --bundle windows --bundle ios --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
+          python scripts/package_release.py --release-version v0.0.0-ci --bundle windows --bundle ios --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
 
   linux-build:
     runs-on: ubuntu-latest
@@ -94,7 +96,7 @@ jobs:
             cd ios-proxy-on-linux
             GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../dist/rhodes-ios-proxy-linux .
           )
-          python3 scripts/package_release.py --bundle linux --linux-exe dist/rhodes-ios-proxy-linux --output-dir dist
+          python3 scripts/package_release.py --release-version v0.0.0-ci --bundle linux --linux-exe dist/rhodes-ios-proxy-linux --output-dir dist
 
   android-build:
     runs-on: ubuntu-latest
@@ -114,4 +116,4 @@ jobs:
           python3 android-proxy-app/build_apk.py --output dist/RhodesProxy-debug.apk
       - name: Validate Android release bundle
         run: |
-          python3 scripts/package_release.py --bundle android --android-apk dist/RhodesProxy-debug.apk --output-dir dist
+          python3 scripts/package_release.py --release-version v0.0.0-ci --bundle android --android-apk dist/RhodesProxy-debug.apk --output-dir dist

@@ -39,9 +39,10 @@ CVE-2026-114015 advisory. They are dual-use security research code:
   the terminal. It never auto-selects all devices. Every selected device is
   intercepted, so choose only devices you own or are authorized to test. Use it
   only on an isolated L2 network with IPv6 disabled, stop it with `Ctrl+C` (or run
-  `ios-proxy-on-linux/start.sh --cleanup` after an abnormal exit), and verify
-  that the `ip rhodes_arp` nft table, sysctls, and ARP state for all selected
-  targets are restored.
+  `--cleanup` via `runtime/start.sh` in a release bundle or
+  `ios-proxy-on-linux/start.sh` from source after an abnormal exit), and verify that
+  the `ip rhodes_arp` nft table, sysctls, and ARP state for all selected targets are
+  restored.
 - Compiled release bundles for both implementations may be subject to
   platform abuse or acceptable-use review.
 
@@ -50,8 +51,9 @@ CVE-2026-114015 advisory. They are dual-use security research code:
 - Root CA and server private keys are generated per installation and are
   never committed to this repository.
 - On Windows, private material is stored under the current user's local
-  application data directory. Remove the trusted CA with
-  `windows-proxy/uninstall-ca.cmd` after testing.
+  application data directory. Remove the trusted CA with `uninstall-ca.cmd` after
+  testing (`runtime/uninstall-ca.cmd` in a release bundle;
+  `windows-proxy/uninstall-ca.cmd` from source).
 - On Android, private material is written under the root-only proxy runtime
   directory and the CA is installed only for the active proxy session.
 - On iOS (both implementations), the witness identity is generated in memory
@@ -61,4 +63,6 @@ CVE-2026-114015 advisory. They are dual-use security research code:
   with root-only permissions; it does not store TLS private keys there.
 
 Never share generated private keys, configuration files containing private
-images, or proxy logs without reviewing them first.
+images, or proxy logs without reviewing them first. See
+[docs/troubleshooting.md](docs/troubleshooting.md) for cleanup checks and a
+pre-report redaction checklist.

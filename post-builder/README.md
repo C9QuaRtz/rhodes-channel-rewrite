@@ -23,3 +23,6 @@ python -m unittest discover -s post-builder -p "test_*.py" -v
 
 构建脚本把模板、脚本和最小表情元数据内嵌为 `post-builder.html`。仓库禁止提交任何图片
 资产或官方 CDN 地址。
+
+配置字段与导入校验见 [`../docs/posts-config.md`](../docs/posts-config.md)，常见导入与使用
+问题见 [`../docs/troubleshooting.md`](../docs/troubleshooting.md)。

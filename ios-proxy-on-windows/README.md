@@ -7,6 +7,10 @@
 > 账号或网络；使用前确认当地法律、服务条款与 GitHub 平台政策。发布编译产物可能触发平台
 > 内容审查。测试结束应立即关闭 iPhone 手动代理并停止 PC 端进程。
 
+> **路径约定**：源码仓库中本模块位于 `ios-proxy-on-windows/`；Release 压缩包内实际运行
+> 文件统一位于 `runtime/`。下文启动与管理命令按 Release 解压目录书写，从源码仓库运行时
+> 请将 `runtime` 替换为 `ios-proxy-on-windows`。
+
 ## 范围
 
 - 目标系统：低于 iOS/iPadOS 18.7.13 与 27.3.1 的未修补测试设备（含对应受影响分支版本）。
@@ -29,22 +33,22 @@
 5. 需要放行防火墙时，在管理员 PowerShell 中显式传入手机所在网段的 CIDR：
 
    ```powershell
-   pwsh -File ios-proxy-on-windows\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
+   pwsh -File runtime\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
    ```
 
 ## 启动
 
-Release 的 `ios-proxy-on-windows.zip` 内包含 `ios-proxy-on-windows/` 目录，其中有
-`rhodes-ios-proxy.exe`、启动器、后台与防火墙脚本、模块 README；压缩包根层另有
-`post-builder.html`、`docs/posts-config.md` 与许可文件。解压后把 `rhodes-posts.json`
-放在解压目录根层，在仓库根目录或解压目录运行：
+Release 的 `ios-proxy-on-windows-amd64-<version>.zip`（`<version>` 为带小写 `v` 前缀的
+发布版本，例如 `v1.1.2`）内，`runtime/` 目录包含 `rhodes-ios-proxy.exe`、启动器、后台与
+防火墙脚本、模块 README；压缩包根层另有 `post-builder.html`、`docs/posts-config.md`、
+`docs/troubleshooting.md` 与许可文件。解压后把 `rhodes-posts.json` 放在解压目录根层并运行：
 
 ```powershell
-python ios-proxy-on-windows\start.py
+python runtime\start.py
 ```
 
-启动器默认直接运行 `ios-proxy-on-windows\rhodes-ios-proxy.exe`。仅从源码运行或修改代码后需要
-重新编译时，传入 `--build`（需要 Go 1.22+）：
+启动器默认直接运行 `runtime\rhodes-ios-proxy.exe`。仅从源码仓库运行或修改代码后需要重新
+编译时，在仓库根目录传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
 python ios-proxy-on-windows\start.py --build
@@ -70,13 +74,13 @@ python ios-proxy-on-windows\start.py --build
 后台启动与 PID 管理可使用：
 
 ```powershell
-pwsh -File ios-proxy-on-windows\run.ps1
-pwsh -File ios-proxy-on-windows\run.ps1 -Build
-pwsh -File ios-proxy-on-windows\stop.ps1
+pwsh -File runtime\run.ps1
+pwsh -File runtime\stop.ps1
 ```
 
-`run.ps1` 默认直接使用已有可执行文件；需要从源码重新构建时加 `-Build`。它默认读取解压/
-仓库根目录的 `rhodes-posts.json`，可用 `-Config <path>` 覆盖。
+`run.ps1` 默认直接使用已有可执行文件；需要从源码重新构建时，在仓库根目录运行
+`pwsh -File ios-proxy-on-windows\run.ps1 -Build`。它默认读取解压/仓库根目录的
+`rhodes-posts.json`，可用 `-Config <path>` 覆盖。
 
 ## iPhone 设置
 
@@ -107,25 +111,26 @@ pwsh -File ios-proxy-on-windows\stop.ps1
 
 ## 与 Linux 实现的差异
 
-本实现与 [`../ios-proxy-on-linux/`](../ios-proxy-on-linux/README.md) 共用
-`shared/go/iosproxy` 中的证书、SNI 解析与改写逻辑，但接入方式不同：
+本实现与源码仓库中 `ios-proxy-on-linux/` 的 Linux 透明实现（单独发布为
+`ios-proxy-on-linux-amd64-<version>.zip`）共用 `shared/go/iosproxy` 中的证书、SNI 解析与
+改写逻辑，但接入方式不同：
 
 - **Windows（本模块）**：作为普通 HTTP `CONNECT` 代理运行，需要在 iPhone 的 Wi-Fi
   设置中手动填写代理服务器和端口 `8463`；PC 不需要 root，也不修改路由器、ARP、nftables
   或系统转发设置。启动与构建使用 `start.py`，后台管理使用 `run.ps1` / `stop.ps1`。
-  发布包为 `ios-proxy-on-windows.zip`。
+  发布包为 `ios-proxy-on-windows-amd64-<version>.zip`。
 - **Linux（透明模块）**：iPhone 不配置任何代理或 CA；Linux 须位于同一二层局域网（最好
   有线接入隔离 AP），以 root 运行（`start.sh` 在非 root 时自动 sudo），通过单向 ARP 回复 +
   独立 nftables 表把所选目标的 TCP/443 重定向到本地透明监听器并拒绝 UDP/443。网卡
   `--iface` 必填；`--phone-ip` 可传入一个或多个逗号分隔地址并跳过扫描，省略时会扫描接口
   所在 IPv4 子网并要求在终端交互式多选（不会自动全选；自动扫描要求接口只有一个 IPv4
-  地址且掩码长度不小于 `/23`）。启动示例：
-  `./ios-proxy-on-linux/start.sh --iface ...`（扫描后多选）或
-  `./ios-proxy-on-linux/start.sh --iface ... --phone-ip 198.51.100.23,198.51.100.24`
+  地址且掩码长度不小于 `/23`）。启动示例（发布包内为 `./runtime/start.sh`，源码仓库为
+  `./ios-proxy-on-linux/start.sh`）：`./runtime/start.sh --iface ...`（扫描后多选）或
+  `./runtime/start.sh --iface ... --phone-ip 198.51.100.23,198.51.100.24`
   （显式目标，跳过扫描）。选中多台即全部透明接管，只应选择本人拥有或获授权的设备。按
   `Ctrl+C` 安全恢复所有目标的网络状态；更适合受控隔离的 AP/实验网络，且要求关闭 AP 的
-  IPv6 或确认目标域名没有 AAAA。发布包为 `ios-proxy-on-linux.zip`
-  （`linux/amd64` 预编译二进制）。
+  IPv6 或确认目标域名没有 AAAA。发布包为 `ios-proxy-on-linux-amd64-<version>.zip`
+  （`linux/amd64` 预编译二进制，`<version>` 同样带小写 `v` 前缀）。
 - 两者目标设备与适用范围相同：仅限本人拥有、低于 iOS/iPadOS `18.7.13` 与 `27.3.1`
   的未修补测试设备。
 
@@ -143,3 +148,6 @@ go vet ./...
 
 本目录测试覆盖 CONNECT 入口、非目标 SNI 透传与错误请求；证书结构、ClientHello/SNI、
 MITM 与改写逻辑测试位于 `shared/go/iosproxy`。测试不需要访问外部网络或依赖静态证书文件。
+
+连接失败、防火墙、后台日志与停止问题见
+[`../docs/troubleshooting.md`](../docs/troubleshooting.md)。

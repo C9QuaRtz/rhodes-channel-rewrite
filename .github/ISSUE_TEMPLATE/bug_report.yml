@@ -1,0 +1,82 @@
+name: Bug 报告
+description: 报告可复现的功能、构建或文档问题（请先脱敏）
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **请勿粘贴任何敏感信息。**
+        > 不要提供真实 IP/MAC、设备序列号、CA 私钥或证书、`rhodes-posts.json`、完整代理日志、
+        > token、Cookie 或个人账号信息。安全漏洞请使用仓库的私密漏洞报告渠道，不要创建公开 Issue。
+        > 请仅报告本人拥有或获授权测试的设备与网络上的问题。
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已阅读 README、docs/troubleshooting.md 与 SECURITY.md。
+          required: true
+        - label: 我已移除或替换所有真实网络地址、设备标识、证书、配置、日志与凭据。
+          required: true
+        - label: 该问题发生在本人拥有或获授权测试的设备与受控网络上。
+          required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: 受影响组件
+      options:
+        - Windows 本地代理 (windows-proxy)
+        - iOS Windows 手动代理 (ios-proxy-on-windows)
+        - iOS Linux 透明代理 (ios-proxy-on-linux)
+        - Android 应用/代理 (android-proxy-app)
+        - 配置构建器 (post-builder)
+        - 打包、CI 或 Release
+        - 文档
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或提交
+      description: Release 标签（带小写 v 前缀，如 v1.1.2）或 commit hash；不要附带敏感信息。
+      placeholder: v1.1.2 / commit hash
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境（已脱敏）
+      description: 操作系统与架构、相关运行时版本、设备系统版本和 Root 方案（如适用）。
+      placeholder: Windows 11 / Python 3.12 / amd64；Android 14 / KernelSU；Linux 6.x / nftables
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请使用占位符或 RFC 5737 示例地址（198.51.100.0/24、203.0.113.0/24）。
+      placeholder: |
+        1. 使用空配置启动...
+        2. 将测试设备指向占位代理地址...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为与脱敏日志
+      description: 只保留定位问题所需的最小错误信息，并替换所有地址、标识与凭据。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 是否可稳定复现、是否使用隔离 AP、是否已尝试 docs/troubleshooting.md 中的清理步骤。

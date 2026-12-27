@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密报告安全漏洞
+    url: https://github.com/C9QuaRtz/rhodes-channel-rewrite/security/advisories/new
+    about: 请勿在公开 Issue 中披露漏洞、密钥、证书、真实网络信息或完整日志。
+  - name: 阅读安全策略与使用边界
+    url: https://github.com/C9QuaRtz/rhodes-channel-rewrite/blob/main/SECURITY.md
+    about: 提交前请确认用途合法，且仅使用本人拥有或获授权测试的设备与网络。

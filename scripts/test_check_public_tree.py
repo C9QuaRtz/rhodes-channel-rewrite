@@ -17,6 +17,10 @@ class PublicTreeRulesTests(unittest.TestCase):
         self.assertEqual(check_public_tree.validate_path("ios-proxy-on-linux/arp_linux.go"), [])
         self.assertEqual(check_public_tree.validate_path("ios-proxy-on-windows/main.go"), [])
         self.assertEqual(check_public_tree.validate_path("README.md"), [])
+        self.assertEqual(check_public_tree.validate_path("CHANGELOG.md"), [])
+        self.assertEqual(check_public_tree.validate_path("CONTRIBUTING.md"), [])
+        self.assertEqual(check_public_tree.validate_path(".github/ISSUE_TEMPLATE/bug_report.yml"), [])
+        self.assertEqual(check_public_tree.validate_path("docs/troubleshooting.md"), [])
 
     def test_rejects_private_and_local_paths(self):
         for path in (

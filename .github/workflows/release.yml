@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (for example v1.1.0)"
+        description: "Release tag with lowercase v prefix (for example v1.1.2)"
         required: true
         type: string
 
@@ -38,6 +38,8 @@ jobs:
         shell: pwsh
         env:
           CGO_ENABLED: "0"
+          GOOS: "windows"
+          GOARCH: "amd64"
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Push-Location windows-proxy
@@ -48,8 +50,10 @@ jobs:
           Pop-Location
       - name: Package Windows and iOS bundles
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
-          python scripts/package_release.py --bundle windows --bundle ios --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
+          python scripts/package_release.py --release-version "$env:RELEASE_VERSION" --bundle windows --bundle ios --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
       - uses: actions/upload-artifact@v4
         with:
           name: windows-ios-bundles
@@ -75,17 +79,18 @@ jobs:
       - name: Build and package Linux bundle
         env:
           CGO_ENABLED: "0"
+          RELEASE_VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
           mkdir -p dist
           (
             cd ios-proxy-on-linux
             GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../dist/rhodes-ios-proxy-linux .
           )
-          python3 scripts/package_release.py --bundle linux --linux-exe dist/rhodes-ios-proxy-linux --output-dir dist
+          python3 scripts/package_release.py --release-version "$RELEASE_VERSION" --bundle linux --linux-exe dist/rhodes-ios-proxy-linux --output-dir dist
       - uses: actions/upload-artifact@v4
         with:
           name: linux-bundle
-          path: dist/ios-proxy-on-linux.zip
+          path: dist/ios-proxy-on-linux-amd64-*.zip
           if-no-files-found: error
 
   android-bundle:
@@ -120,12 +125,14 @@ jobs:
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           python3 android-proxy-app/build_apk.py --output dist/RhodesProxy.apk
       - name: Package Android bundle
+        env:
+          RELEASE_VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
-          python3 scripts/package_release.py --bundle android --android-apk dist/RhodesProxy.apk --output-dir dist
+          python3 scripts/package_release.py --release-version "$RELEASE_VERSION" --bundle android --android-apk dist/RhodesProxy.apk --output-dir dist
       - uses: actions/upload-artifact@v4
         with:
           name: android-bundle
-          path: dist/android-proxy.zip
+          path: dist/android-proxy-app-arm64-*.zip
           if-no-files-found: error
 
   release:
@@ -142,21 +149,23 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Create checksums
+        env:
+          RELEASE_VERSION: ${{ inputs.tag || github.ref_name }}
         run: |
           cd artifacts
-          sha256sum windows-proxy.zip ios-proxy-on-windows.zip ios-proxy-on-linux.zip android-proxy.zip > SHA256SUMS
+          asset_names="$(python3 ../scripts/package_release.py --release-version "$RELEASE_VERSION" --print-asset-names)"
+          mapfile -t files <<<"$asset_names"
+          for file in "${files[@]}"; do
+            test -f "$file" || { echo "缺少发布资产: $file" >&2; exit 1; }
+          done
+          sha256sum "${files[@]}" > SHA256SUMS
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          assets=(
-            artifacts/windows-proxy.zip
-            artifacts/ios-proxy-on-windows.zip
-            artifacts/ios-proxy-on-linux.zip
-            artifacts/android-proxy.zip
-            artifacts/SHA256SUMS
-          )
+          mapfile -t assets < <(awk '{print "artifacts/" $2}' artifacts/SHA256SUMS)
+          assets+=(artifacts/SHA256SUMS)
           if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
             gh release create "$RELEASE_TAG" "${assets[@]}" --title "$RELEASE_TAG" --generate-notes
           else

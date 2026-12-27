@@ -13,6 +13,10 @@
 > 正常前台运行时按 `Ctrl+C` 或发送 `SIGTERM` 会恢复网络状态，异常退出后应使用
 > `--cleanup` 并核验残留。
 
+> **路径约定**：源码仓库中本模块位于 `ios-proxy-on-linux/`；Release 压缩包内实际运行文件
+> 统一位于 `runtime/`。下文启动与清理命令按 Release 解压目录书写，从源码仓库运行时请将
+> `runtime` 替换为 `ios-proxy-on-linux`。
+
 ## 范围
 
 - 目标系统：低于 iOS/iPadOS 18.7.13 与 27.3.1 的未修补测试设备。
@@ -28,10 +32,11 @@
 - 实现来源：与 Windows 实现共用 `shared/go/iosproxy` 中的证书、ClientHello/SNI 与改写
   服务逻辑；Linux 网络适配代码仅通过 `//go:build linux` 构建。不包含任何未授权参考仓库的
   代码、二进制或测试素材；不打包官方页面、脚本、图片或 feed。
-- 发布方式：Release 提供 `ios-proxy-on-linux.zip`，包内含 `ios-proxy-on-linux/` 目录
-  （`linux/amd64` 预编译 `rhodes-ios-proxy`、`start.sh` 与模块 README）以及包根的静态单页
-  配置构建器 `post-builder.html`、`docs/posts-config.md` 与许可文件。其它 Linux 架构需从
-  源码构建。
+- 发布方式：Release 提供 `ios-proxy-on-linux-amd64-<version>.zip`（`<version>` 为带小写
+  `v` 前缀的发布版本，例如 `v1.1.2`），包内 `runtime/` 目录包含 `linux/amd64` 预编译
+  `rhodes-ios-proxy`、`start.sh` 与模块 README；包根另有静态单页配置构建器
+  `post-builder.html`、`docs/posts-config.md`、`docs/troubleshooting.md` 与许可文件。其它
+  Linux 架构需从源码构建。
 
 ## 目标选择与风险
 
@@ -83,7 +88,7 @@
 ### 省略 `--phone-ip`：扫描并交互式多选
 
 ```bash
-./ios-proxy-on-linux/start.sh \
+./runtime/start.sh \
   --iface eth0
 ```
 
@@ -104,12 +109,12 @@
 
 ```bash
 # 单台设备
-./ios-proxy-on-linux/start.sh \
+./runtime/start.sh \
   --iface eth0 \
   --phone-ip 198.51.100.23
 
 # 多台设备（逗号分隔）
-./ios-proxy-on-linux/start.sh \
+./runtime/start.sh \
   --iface eth0 \
   --phone-ip 198.51.100.23,198.51.100.24
 ```
@@ -128,7 +133,7 @@
 启动前可只读查看将解析出的计划、sysctl 修改、iptables 规则和 nft 规则：
 
 ```bash
-./ios-proxy-on-linux/start.sh \
+./runtime/start.sh \
   --iface eth0 \
   --phone-ip 198.51.100.23,198.51.100.24 \
   --dry-run
@@ -137,7 +142,7 @@
 `--dry-run` 不修改任何系统状态；非 root 时会跳过 `nft -c` 语法检查。也可单独校验配置：
 
 ```bash
-./ios-proxy-on-linux/start.sh --validate-config rhodes-posts.json
+./runtime/start.sh --validate-config rhodes-posts.json
 ```
 
 ### 常用参数
@@ -187,7 +192,7 @@ sudo ./ios-proxy-on-linux/rhodes-ios-proxy \
   全部临时 iptables 规则，删除独立 nft 表 `ip rhodes_arp`，恢复原先的 sysctl 值，最后删除
   状态文件。
 - **异常退出后清理**：若状态文件或 `rhodes_arp` 表仍存在，再次启动会拒绝继续；运行
-  `./ios-proxy-on-linux/start.sh --cleanup`（非 root 会自动 sudo）读取
+  `./runtime/start.sh --cleanup`（非 root 会自动 sudo）读取
   `/run/rhodes-arp-proxy/state.json` 完成恢复。状态文件记录全部目标与规则；新版本也可读取
   v1.1.0 遗留的单目标状态文件。若状态文件不存在，只尝试删除本模块拥有的 `ip rhodes_arp`
   表。
@@ -233,7 +238,7 @@ sudo ./ios-proxy-on-linux/rhodes-ios-proxy \
 | 网络要求 | PC 与设备网络互通即可，由手动代理明确指定入口 | Linux 须在同一二层 IPv4 网段；建议有线接入隔离 AP，且关闭 AP 的 IPv6 |
 | 启动与管理 | `start.py` 前台运行，`run.ps1`/`stop.ps1` 提供后台与停止，`allow-firewall.ps1` 放行手机网段 | `start.sh` 前台运行、非 root 自动 sudo；`Ctrl+C` 安全恢复，异常退出使用 `start.sh --cleanup` |
 | 覆盖范围 | 覆盖经过手动 HTTP 代理的 HTTPS 连接，保留 iOS 对 IPv6 的正常处理 | 只处理选中目标的 IPv4 TCP/443、UDP/443 与 ARP；不实现 IPv6/NDP，必须关闭 AP 的 IPv6 或确认目标无 AAAA |
-| Release | 包含在 `ios-proxy-on-windows.zip` 中，压缩包内目录为 `ios-proxy-on-windows/` | 包含在 `ios-proxy-on-linux.zip` 中，提供 `linux/amd64` 预编译二进制；其它架构可从源码构建 |
+| Release | 包含在 `ios-proxy-on-windows-amd64-<version>.zip` 中，运行文件位于 `runtime/` | 包含在 `ios-proxy-on-linux-amd64-<version>.zip` 中，运行文件位于 `runtime/`，提供 `linux/amd64` 预编译二进制；其它架构可从源码构建 |
 
 两者共用 `shared/go/iosproxy` 与 `shared/go/postsrewrite`，目标设备与合规范围相同：仅限本人
 拥有或获授权、低于 iOS/iPadOS `18.7.13` 与 `27.3.1` 的未修补测试设备。配置字段与改写行为
@@ -267,3 +272,6 @@ go vet ./...
 清理顺序，不会修改宿主机的真实网络状态。真实二层网络测试应只在隔离 AP/VLAN 上进行，
 并在退出后核验：`nft list table ip rhodes_arp` 不存在、sysctl 恢复原值、状态文件已删除、
 监听端口已释放、所有被选中的设备都能正常上网。
+
+目标扫描、IPv6/QUIC、残留规则与 `--cleanup` 核验步骤见
+[`../docs/troubleshooting.md`](../docs/troubleshooting.md)。

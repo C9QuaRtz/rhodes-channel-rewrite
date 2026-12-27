@@ -3,6 +3,10 @@
 用于在 Windows 本机游戏容器中改写目标 WebView 页面/API 响应。实现使用独立本地 CA、
 Windows `AutoConfigURL` PAC 与 HTTP CONNECT 代理。
 
+> **路径约定**：源码仓库中本模块位于 `windows-proxy/`；Release 压缩包内实际运行文件统一位于
+> `runtime/`。下文启动、清理与启动器参数命令按 Release 解压目录书写，从源码仓库运行时请将
+> `runtime` 替换为 `windows-proxy`。
+
 ## 前置条件
 
 - Windows 10/11 与 PowerShell。
@@ -22,17 +26,18 @@ Windows `AutoConfigURL` PAC 与 HTTP CONNECT 代理。
 
 ## 启动与停止
 
-Release 的 `windows-proxy.zip` 包含 `windows-proxy.exe`、启动器、证书脚本、模块 README、
-`post-builder.html` 与许可文件。解压后把 `rhodes-posts.json` 放在解压目录根层，在仓库
-根目录或解压目录运行：
+Release 的 `windows-proxy-amd64-<version>.zip`（`<version>` 为带小写 `v` 前缀的发布版本，
+例如 `v1.1.2`）在 `runtime/` 中包含 `windows-proxy.exe`、启动器、证书脚本与模块 README，
+包根另有 `post-builder.html`、`docs/posts-config.md`、`docs/troubleshooting.md` 与许可
+文件。解压后把 `rhodes-posts.json` 放在解压目录根层并运行：
 
 ```powershell
-python windows-proxy\start.py
+python runtime\start.py
 ```
 
 启动流程：
 
-1. 默认直接使用已有 `windows-proxy.exe`；仅在指定 `--build` 时从源码重新构建。
+1. 默认直接使用已有 `windows-proxy.exe`；`--build` 仅适用于源码仓库。
 2. 通过 `-validate-config` 校验配置；缺失或非法时直接退出，不修改系统设置。
 3. 初始化本地 CA 与叶证书。
 4. 若当前用户/本机根存储尚未信任该 CA，调用 `install-ca.ps1`（UAC）。
@@ -40,7 +45,7 @@ python windows-proxy\start.py
    `http://127.0.0.1:8464/proxy.pac`。
 6. 启动代理并等待端口可连接。按 `Ctrl+C` 停止代理并恢复原 PAC。
 
-仅从源码运行或修改代码后需要重新编译时，使用 `--build`（需要 Go 1.22+）：
+仅从源码仓库运行或修改代码后需要重新编译时，在仓库根目录使用 `--build`（需要 Go 1.22+）：
 
 ```powershell
 python windows-proxy\start.py --build
@@ -49,13 +54,13 @@ python windows-proxy\start.py --build
 `stop.py` 用于启动器异常退出后的恢复：
 
 ```powershell
-python windows-proxy\stop.py
+python runtime\stop.py
 ```
 
 移除已安装的本地 CA：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows-proxy\uninstall-ca.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File runtime\uninstall-ca.ps1
 ```
 
 脚本会按证书指纹从 `LocalMachine\Root` 与 `CurrentUser\Root` 移除对应项，不再按通用
@@ -64,17 +69,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows-proxy\uninstall-
 ## 启动器参数
 
 ```text
-python windows-proxy\start.py --config <path>
-python windows-proxy\start.py --cert-dir <certificate-directory>
-python windows-proxy\start.py --listen 127.0.0.1:8464
-python windows-proxy\start.py --build
-python windows-proxy\start.py --no-build  # 兼容旧参数；当前默认直接使用已有可执行文件
-python windows-proxy\start.py --no-set-proxy
-python windows-proxy\start.py --skip-ca-check   # 仅测试
+python runtime\start.py --config <path>
+python runtime\start.py --cert-dir <certificate-directory>
+python runtime\start.py --listen 127.0.0.1:8464
+python runtime\start.py --no-build  # 兼容旧参数；当前默认直接使用已有可执行文件
+python runtime\start.py --no-set-proxy
+python runtime\start.py --skip-ca-check   # 仅测试
 ```
+
+`--build` 仅用于从源码仓库重新构建：在仓库根目录运行
+`python windows-proxy\start.py --build`（需要 Go 1.22+）；Release 解压包不含 Go 源码，
+直接使用 `runtime\windows-proxy.exe`。
 
 `--no-set-proxy` 不修改 PAC，适合使用 `curl -x` 手动验证本机代理。
 不传 `--config` 时默认读取仓库或解压目录根层的 `rhodes-posts.json`。
+
+启动、证书信任、PAC 未刷新或清理问题见
+[`../docs/troubleshooting.md`](../docs/troubleshooting.md)。
 
 ## 代理行为
 

@@ -25,9 +25,11 @@ python android-proxy-app\build_apk.py
 
 ## Release 打包
 
-Release 以 `android-proxy.zip` 发布，包内包含 `android-proxy-app/RhodesProxy.apk`、本 README、
-`post-builder.html`、配置文档与许可文件；不单独发布 APK。Release 工作流使用固定签名密钥
-构建 APK，CI 使用 debug 签名 APK 验证同一打包流程。
+Release 以 `android-proxy-app-arm64-<version>.zip` 发布（`<version>` 为带小写 `v` 前缀的
+发布版本，例如 `v1.1.2`），包内 `runtime/RhodesProxy.apk` 为固定签名 APK、
+`runtime/README.md` 为本 README，包根另有 `post-builder.html`、配置与故障排查文档及许可
+文件；不单独发布 APK。Release 工作流使用固定签名密钥构建 APK，CI 使用 debug 签名 APK
+验证同一打包流程。
 
 ### 签名
 
@@ -94,3 +96,6 @@ APK 仅内置：
 - 不要在不信任的设备上保留 CA 或开启代理。
 - 应用不会上传配置到远端；导入的 JSON 与图片仍可能包含个人隐私，请勿提交到公开仓库。
 - 只在本机拥有或获授权的设备与账号上使用。
+
+Root 授权、配置导入、APK 签名冲突与关闭清理问题见
+[`../docs/troubleshooting.md`](../docs/troubleshooting.md)。

@@ -111,7 +111,7 @@ def ensure_ca(skip_check: bool, ca_path: Path) -> None:
     )
     if result.returncode != 0 or not ca_installed(thumbprint):
         raise LauncherError(
-            "根证书安装未完成。请双击 windows-proxy\\install-ca.cmd，"
+            f"根证书安装未完成。请双击 {HERE.name}\\install-ca.cmd，"
             "或右键以管理员身份运行 install-ca.ps1 后重试。"
         )
     print(f"根证书安装成功: {thumbprint}", flush=True)
@@ -456,7 +456,10 @@ def main(argv: list[str] | None = None) -> int:
             if restored is True:
                 print("已恢复原 Windows 系统代理设置。", flush=True)
             elif restored is False:
-                print("警告: 未能恢复 Windows 系统代理，请运行 python windows-proxy\\stop.py", flush=True)
+                print(
+                    f"警告: 未能恢复 Windows 系统代理，请运行 python {HERE.name}\\stop.py",
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":

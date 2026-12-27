@@ -1,6 +1,8 @@
 # Default-deny: only the public core below is eligible for tracking.
 /*
 !/.gitignore
+!/CHANGELOG.md
+!/CONTRIBUTING.md
 !/LICENSE
 !/README.md
 !/SECURITY.md

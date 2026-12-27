@@ -31,7 +31,8 @@
   Android 端会在 Root 会话中临时安装同类本地 CA。只要该根 CA 仍被信任，任何取得其私钥
   的个人或程序都能为任意域名签发被信任该 CA 的系统或应用所接受的证书，导致相应的
   HTTPS/TLS 校验失效。请勿分享 CA 私钥或证书目录；测试结束后必须移除本地根 CA
-  （Windows 运行 `windows-proxy\uninstall-ca.cmd`，Android 在应用内关闭代理并确认完成清理）。
+  （Windows 在 Release 解压目录运行 `runtime\uninstall-ca.cmd`，源码仓库中为
+  `windows-proxy\uninstall-ca.cmd`；Android 在应用内关闭代理并确认完成清理）。
   
 - **Android Root 会削弱设备隔离。** 应用需要 KernelSU 或 Magisk 的超级用户权限，并执行
   hosts bind mount 与临时系统 CA 安装。Root 环境下的恶意应用或被入侵的进程可能读取代理
@@ -69,27 +70,45 @@
 | `ios-proxy-on-linux/` | 面向未修补 iOS/iPadOS 的 Linux 透明 ARP + nftables + TLS 实现（Release 提供 linux/amd64 包） |
 | `post-builder/` | 纯前端单文件帖子配置生成器源码与构建产物 |
 | `docs/posts-config.md` | 配置格式、排序语义、富文本语法与代理行为规范 |
+| `docs/troubleshooting.md` | 各端常见故障、退出核验、恢复步骤与脱敏反馈清单 |
 
-## 环境要求总览
+## 环境与支持矩阵
 
-- **Windows 端**：Windows 10/11 与 PowerShell；启动器需要 Python 3.10+（仅标准库）。
-- **Android 端**：Android 8.0（API 26）及以上、arm64（`arm64-v8a`）设备，已通过
-  KernelSU 或 Magisk 获取 Root 并授权给本应用。
-- **iOS 设备要求**：仅支持低于 iOS/iPadOS `18.7.13` 与 `27.3.1` 的未修补设备。
-- **iOS（Windows 接入）**：PC 端启动器需要 Python 3.10+（仅标准库）。
-- **iOS（Linux 接入）**：Linux 主机需要 root（或 `CAP_NET_ADMIN` + `CAP_NET_RAW`）、
-  `nft` 与 `bash`，并位于与测试设备相同的二层 IPv4 网段；自动扫描要求接口只有一个
-  IPv4 地址且掩码长度不小于 `/23`，否则须用 `--phone-ip` 显式指定目标。建议有线接入
-  隔离 AP，并关闭 AP 的 IPv6。预编译 Release 面向 `linux/amd64`，其它架构需从源码构建。
-- **源码构建**：Windows 与两个 iOS 模块需要 Go 1.22+；Android 代理与 APK 需要 Go 1.24+、
-  JDK 17+ 与 Android SDK（build-tools 和一个平台 `android.jar`）。
+| 组件 / 用途 | 支持环境 | 架构 | 关键前置条件 | Release 资产 |
+| --- | --- | --- | --- | --- |
+| Windows 本地代理 | Windows 10/11、PowerShell、Python 3.10+ | `amd64` | 允许 UAC 初始化本机 CA 与 PAC；有效 `rhodes-posts.json` | `windows-proxy-amd64-<version>.zip` |
+| Android 应用与代理 | Android 8.0（API 26）及以上；KernelSU 或 Magisk 已授权 Root | `arm64-v8a` | 在 Root 管理器中授权 `com.rhodes.proxy`；有效配置 | `android-proxy-app-arm64-<version>.zip` |
+| iOS 设备（两种实现共用） | 未修补的 iOS/iPadOS，低于 `18.7.13` 与 `27.3.1` | — | 仅限本人拥有或获明确授权的测试设备 | — |
+| iOS（Windows 手动代理） | Windows 10/11、PowerShell、Python 3.10+ | `amd64` | 与设备同一受控局域网；iPhone 手动 HTTP 代理 `8463`；关闭 VPN 与 iCloud Private Relay | `ios-proxy-on-windows-amd64-<version>.zip` |
+| iOS（Linux 透明代理） | Linux、bash、root（或 `CAP_NET_ADMIN` + `CAP_NET_RAW`）、`nft`；可选 `iptables` | `linux/amd64` 预编译；其它架构源码构建 | 与设备同一二层 IPv4 网段；实验 AP 关闭 IPv6；建议隔离 AP/VLAN | `ios-proxy-on-linux-amd64-<version>.zip` |
+| 配置构建器 | 现代桌面浏览器，离线打开 | 任意 | 无 | 包根 `post-builder.html` |
+| 源码构建 | Go 1.22+（Android 需 Go 1.24+）；APK 另需 JDK 17+ 与 Android SDK | 视目标平台 | 仅 `--build` 或源码构建需要；Release 已含预编译产物 | — |
+
+补充约束：
+
+- **Linux 自动扫描限制**：省略 `--phone-ip` 时，接口只能有一个 IPv4 地址且掩码长度不小于
+  `/23`，程序会扫描该子网并要求终端交互式多选；更大子网、多 IPv4 地址或非交互环境必须
+  显式传入 `--phone-ip`。
+- **Root 方案**：KernelSU 与 Magisk 均在支持范围内，但不同 ROM、Android 版本和安全补丁可能
+  影响 Root、bind mount 与系统 CA 行为，本项目不声明特定的 Root 框架最低版本。
+- **Python 与 Go**：Release 用户通常不需要安装 Go；Windows 本地代理与 iOS Windows 手动代理
+  的启动器需要 Python 3.10+（仅标准库），Linux 预编译包与 Android APK 不需要 Python。
 
 ## 快速开始
 
-Release 提供 `windows-proxy.zip`、`ios-proxy-on-windows.zip`、`ios-proxy-on-linux.zip` 与
-`android-proxy.zip`，包内已包含对应可执行文件或 APK、启动器或辅助脚本、模块 README，
-以及位于包根、可直接打开的静态单页配置构建器 `post-builder.html`、配置文档与许可文件。
-解压后可直接按对应平台指引运行。各实现使用同一份配置文件，运行流程彼此独立。
+Release 压缩包按 `<组件>-<架构>-<version>.zip` 命名，其中 `<version>` 为带小写 `v` 前缀的
+发布版本（例如 `v1.1.2`），当前提供：
+
+- `windows-proxy-amd64-<version>.zip`
+- `ios-proxy-on-windows-amd64-<version>.zip`
+- `ios-proxy-on-linux-amd64-<version>.zip`
+- `android-proxy-app-arm64-<version>.zip`
+
+每个压缩包的实际运行文件统一位于 `runtime/` 目录（可执行文件或 APK、启动与辅助脚本、
+模块 README），包根另有 `post-builder.html`、`docs/posts-config.md`、
+`docs/troubleshooting.md`、`LICENSE` 与 `THIRD_PARTY_NOTICES.md`。解压后把
+`rhodes-posts.json` 放在解压目录根层，即可按对应平台指引运行。各实现使用同一份配置文件，
+运行流程彼此独立。从旧版升级时，请先阅读 [`CHANGELOG.md`](CHANGELOG.md) 的“升级与迁移”。
 
 ### 准备配置（各端通用）
 
@@ -118,13 +137,13 @@ python post-builder\build.py
 
 **启动**
 
-在仓库根目录或 Release 压缩包解压目录运行：
+在 Release 压缩包解压目录运行（从源码仓库运行时将 `runtime` 替换为 `windows-proxy`）：
 
 ```powershell
-python windows-proxy\start.py
+python runtime\start.py
 ```
 
-启动器默认直接运行 `windows-proxy\windows-proxy.exe`，校验配置后在
+启动器默认直接运行 `runtime\windows-proxy.exe`，校验配置后在
 `%LOCALAPPDATA%\rhodes-webview\certs` 生成每台设备独有的 CA 与 180 天叶证书，通过 UAC
 将 CA 写入 `LocalMachine\Root`，并临时把 `ak-webview.hypergryph.com` 的 PAC 指向
 `127.0.0.1:8464`。启动后请完全退出并重新打开 Windows 版游戏。
@@ -132,13 +151,13 @@ python windows-proxy\start.py
 **停止与清理**
 
 - 在运行启动器的终端按 `Ctrl+C`：停止代理并恢复原 PAC。
-- 若启动器异常退出：运行 `python windows-proxy\stop.py` 恢复 PAC。
-- 测试结束后务必运行 `windows-proxy\uninstall-ca.cmd`，按 UAC 提示移除本地根 CA；
+- 若启动器异常退出：运行 `python runtime\stop.py` 恢复 PAC。
+- 测试结束后务必运行 `runtime\uninstall-ca.cmd`，按 UAC 提示移除本地根 CA；
   不要长期保留该信任。
 
 **从源码构建（可选）**
 
-仅在从源码运行或修改代码后需要重新编译时，传入 `--build`（需要 Go 1.22+）：
+仅在从源码仓库运行或修改代码后需要重新编译时，在仓库根目录传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
 python windows-proxy\start.py --build
@@ -159,8 +178,8 @@ python windows-proxy\start.py --build
 
 **安装与启动**
 
-安装 APK（下例中 `<apk-path>` 为 Release 的 `android-proxy.zip` 解压出的
-`android-proxy-app\RhodesProxy.apk`，或本地构建产物 `android-proxy-app\build\RhodesProxy.apk`）：
+安装 APK（下例中 `<apk-path>` 为 `android-proxy-app-arm64-<version>.zip` 解压出的
+`runtime\RhodesProxy.apk`，或本地构建产物 `android-proxy-app\build\RhodesProxy.apk`）：
 
 ```powershell
 adb -s <device-serial> install -r <apk-path>
@@ -208,18 +227,19 @@ python android-proxy-app\build_apk.py
 
 **启动**
 
-在 PC 的仓库根目录或 Release 压缩包解压目录运行：
+在 PC 的 Release 压缩包解压目录运行（从源码仓库运行时将 `runtime` 替换为
+`ios-proxy-on-windows`）：
 
 ```powershell
-python ios-proxy-on-windows\start.py
+python runtime\start.py
 ```
 
-启动器默认直接运行 `ios-proxy-on-windows\rhodes-ios-proxy.exe`。代理默认监听 `0.0.0.0:8463`，
+启动器默认直接运行 `runtime\rhodes-ios-proxy.exe`。代理默认监听 `0.0.0.0:8463`，
 且没有客户端认证；若仅在本机验证，可额外传入 `--host 127.0.0.1`。需要放行 Windows
 防火墙时，在管理员 PowerShell 中运行：
 
 ```powershell
-pwsh -File ios-proxy-on-windows\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
+pwsh -File runtime\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
 ```
 
 随后在 iPhone 的 Wi-Fi 详情中将「配置代理」设为「手动」：服务器填写运行代理的 PC 局域网
@@ -229,13 +249,13 @@ pwsh -File ios-proxy-on-windows\allow-firewall.ps1 -RemoteAddress '<phone-subnet
 
 - 测试完成后立即在 iPhone 的 Wi-Fi 设置中将手动代理改回「关闭」。
 - 在 PC 终端按 `Ctrl+C` 停止前台代理；若使用后台模式，运行
-  `pwsh -File ios-proxy-on-windows\stop.ps1`。
+  `pwsh -File runtime\stop.ps1`。
 - 如需后台启动，可使用
-  `pwsh -File ios-proxy-on-windows\run.ps1`。
+  `pwsh -File runtime\run.ps1`。
 
 **从源码构建（可选）**
 
-仅在从源码运行或修改代码后需要重新编译时，传入 `--build`（需要 Go 1.22+）：
+仅在从源码仓库运行或修改代码后需要重新编译时，在仓库根目录传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
 python ios-proxy-on-windows\start.py --build
@@ -253,10 +273,11 @@ UDP/443 以促使回退 TCP。透明监听器按 ClientHello SNI 复用 `shared/
 域名终止 TLS 并改写，其他 TLS 原样透传。省略 `--phone-ip` 时扫描接口所在 IPv4 子网并
 要求交互式多选，不会自动全选或默认接管整个子网。
 
-该模块随 Release 提供 `ios-proxy-on-linux.zip`（`linux/amd64` 预编译二进制、`start.sh`、
-模块 README，以及包根的 `post-builder.html` 等公共文档），也在源码仓库中提供。需要 root、
-`nft` 与隔离实验网络，且必须在实验 AP 关闭 IPv6（或确认目标域名无 AAAA）后使用；其它
-Linux 架构可从源码构建。与 Windows 端的直观差异如下：
+该模块随 Release 提供 `ios-proxy-on-linux-amd64-<version>.zip`（`runtime/` 内含
+`linux/amd64` 预编译二进制、`start.sh` 与模块 README，包根另有 `post-builder.html` 等
+公共文档），也在源码仓库中提供。需要 root、`nft` 与隔离实验网络，且必须在实验 AP 关闭
+IPv6（或确认目标域名无 AAAA）后使用；其它 Linux 架构可从源码构建。与 Windows 端的直观
+差异如下：
 
 - **接入与权限**：Windows 通过 iPhone Wi-Fi 手动代理接入，代理本身无需管理员权限，也不改
   ARP、路由、nftables 或 sysctl；Linux 采用透明重定向，需要 root，并临时改动 ARP、IPv4
@@ -271,16 +292,17 @@ Linux 架构可从源码构建。与 Windows 端的直观差异如下：
 - **网络条件**：Windows 只需 PC 与 iPhone 网络互通；Linux 必须位于同一二层 IPv4 网段，
   且依赖关闭 IPv6 的隔离 AP/VLAN。
 
-在 Release 解压目录或仓库根目录运行（Release 已包含 `linux/amd64` 二进制；从源码运行且
-尚未构建时在命令末尾加 `--build`，需要 Go 1.22+）：
+在 Release 压缩包解压目录运行（从源码仓库运行时将 `runtime` 替换为
+`ios-proxy-on-linux`；Release 已包含 `linux/amd64` 二进制，从源码运行且尚未构建时在命令
+末尾加 `--build`，需要 Go 1.22+）：
 
 ```bash
 # 省略 --phone-ip：扫描接口 IPv4 子网并交互式多选
-./ios-proxy-on-linux/start.sh \
+./runtime/start.sh \
   --iface eth0
 
 # 显式指定一台或多台（逗号分隔），跳过扫描与交互
-./ios-proxy-on-linux/start.sh \
+./runtime/start.sh \
   --iface eth0 \
   --phone-ip 198.51.100.23,198.51.100.24
 ```
@@ -290,7 +312,7 @@ Linux 架构可从源码构建。与 Windows 端的直观差异如下：
 `1,3` 或 `1-3`），留空或输入 `q` 会取消；非交互环境必须显式传 `--phone-ip`。启动后测试
 设备直接连接实验 Wi-Fi 并打开游戏即可。按 `Ctrl+C` 即安全退出并恢复所有目标的 ARP、
 iptables、nft 与 sysctl；若进程异常退出，运行
-`./ios-proxy-on-linux/start.sh --cleanup`。构建方式、参数、前置条件、清理流程与验证清单见
+`./runtime/start.sh --cleanup`。构建方式、参数、前置条件、清理流程与验证清单见
 [`ios-proxy-on-linux/README.md`](ios-proxy-on-linux/README.md)。
 
 ## 核心行为
@@ -320,22 +342,29 @@ python -m unittest discover -s scripts -p "test_*.py" -v
 python scripts\check_public_tree.py
 ```
 
-GitHub Actions 在 push/PR 时执行公开树审计、Go 测试与构建检查、构建器校验、Android 编译
-与各端压缩包打包校验；推送 `v*` 标签或手动触发 Release 工作流时，构建并发布：
+GitHub Actions 在 push/PR 时执行公开树审计、文档链接检查、Go 测试与构建检查、构建器
+校验、Android 编译与各端压缩包打包校验；推送 `v*` 标签或手动触发 Release 工作流时，
+构建并发布：
 
-- `windows-proxy.zip`（含 `windows-proxy.exe`、启动器、证书脚本与模块 README）
-- `ios-proxy-on-windows.zip`（内含 `ios-proxy-on-windows/` 目录，包含
-  `rhodes-ios-proxy.exe`、启动器、后台/防火墙脚本与模块 README）
-- `ios-proxy-on-linux.zip`（含 `linux/amd64` 版 `rhodes-ios-proxy`、`start.sh` 与模块 README）
-- `android-proxy.zip`（含固定签名的 `android-proxy-app/RhodesProxy.apk` 与模块 README）
+- `windows-proxy-amd64-<version>.zip`（含 `runtime/windows-proxy.exe`、启动器、证书脚本与
+  模块 README）
+- `ios-proxy-on-windows-amd64-<version>.zip`（含 `runtime/rhodes-ios-proxy.exe`、启动器、
+  后台/防火墙脚本与模块 README）
+- `ios-proxy-on-linux-amd64-<version>.zip`（含 `linux/amd64` 版 `runtime/rhodes-ios-proxy`、
+  `runtime/start.sh` 与模块 README）
+- `android-proxy-app-arm64-<version>.zip`（含固定签名的 `runtime/RhodesProxy.apk` 与模块
+  README）
 - `SHA256SUMS`
 
-四个压缩包根目录均包含 `post-builder.html`、`docs/posts-config.md`、`LICENSE` 与
-`THIRD_PARTY_NOTICES.md`。Release 不单独发布 exe 或 APK，除校验和外只提供上述四个压缩包。
+四个压缩包根目录均包含 `post-builder.html`、`docs/posts-config.md`、
+`docs/troubleshooting.md`、`LICENSE` 与 `THIRD_PARTY_NOTICES.md`；实际运行文件统一位于
+`runtime/`，不再使用与压缩包同名的目录。Release 不单独发布 exe 或 APK，除校验和外只提供
+上述四个压缩包。
 
 Windows、iOS 与 Linux 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构建，避免额外的 C
-运行时依赖；`ios-proxy-on-linux.zip` 内含 `linux/amd64` 静态二进制，其它架构可从源码构建。
-发布压缩包按本仓库目录结构组织，可执行文件、APK 与启动器位于各自模块目录中。
+运行时依赖；`ios-proxy-on-linux-amd64-<version>.zip` 内含 `linux/amd64` 静态二进制，
+其它架构可从源码构建。发布压缩包内的可执行文件、APK 与启动器统一位于 `runtime/`，
+共享配置/排障文档位于解压目录的 `docs/`，构建器位于包根。
 
 固定签名 APK 需要维护者在 GitHub Secrets 配置
 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 与
@@ -357,6 +386,18 @@ Windows、iOS 与 Linux 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构�
 - 预编译 Windows 二进制未做代码签名，可能出现 SmartScreen 提示。
 - 本项目不保证任何第三方服务持续可用；接口变化可能需要更新兼容逻辑。
 
+## 文档与社区
+
+- [`CHANGELOG.md`](CHANGELOG.md)：版本历史与升级/迁移说明，包含 Release 命名和 `runtime/`
+  布局等破坏性变化。
+- [`CONTRIBUTING.md`](CONTRIBUTING.md)：开发环境、本地检查、代码约定、脱敏规则与发布约定。
+- [`docs/troubleshooting.md`](docs/troubleshooting.md)：各端常见故障、退出核验、异常清理与
+  提交反馈前的脱敏清单。
+- [`SECURITY.md`](SECURITY.md)：漏洞私密报告渠道、双用途研究代码边界与证书生命周期风险。
+- [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/) 与
+  [`.github/pull_request_template.md`](.github/pull_request_template.md)：Issue 与 PR 模板；
+  提交前请移除真实网络信息、设备标识、证书、配置、日志与凭据。
+
 ## 许可
 
 项目源代码采用 [MIT License](LICENSE)，版权人为 Studio Hos7llo。第三方参考项目审计、Go
@@ -373,13 +414,19 @@ The iOS research proxy has two implementations: a Windows manual HTTP-CONNECT pr
 `ios-proxy-on-windows/` and a Linux transparent ARP/nftables implementation in
 `ios-proxy-on-linux/`. The Linux module requires root on an isolated L2 network,
 temporarily modifies host networking for explicitly listed or interactively selected
-targets, and is released as `ios-proxy-on-linux.zip` with a prebuilt `linux/amd64` binary,
-launcher, module docs and the shared offline configuration builder. Passing
+targets, and is released as `ios-proxy-on-linux-amd64-<version>.zip` (with `<version>` such
+as `v1.1.2`) with a prebuilt `linux/amd64` binary, launcher, and module docs under
+`runtime/`, plus the shared offline configuration builder at the archive root. Passing
 comma-separated `--phone-ip` values skips discovery; omitting it requires the interface
 to have a single IPv4 address (mask length at least `/23`), scans that subnet, and
 requires an interactive multi-select in the terminal. It never auto-selects all devices.
-The Windows iOS proxy bundle is released as `ios-proxy-on-windows.zip`, with
-`ios-proxy-on-windows/` inside the archive.
+The Windows iOS proxy bundle is released as `ios-proxy-on-windows-amd64-<version>.zip`,
+with runtime files under `runtime/`.
+
+Each archive also contains `docs/posts-config.md` and `docs/troubleshooting.md` at the
+archive root. See `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` and
+`docs/troubleshooting.md` for release history, development checks, security boundaries
+and troubleshooting.
 
 The project has no affiliation with or authorization from Hypergryph or Yostar. Its
 use may violate applicable service agreements and platform rules; read the Chinese
