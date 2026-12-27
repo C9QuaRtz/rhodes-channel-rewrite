@@ -23,10 +23,16 @@ python android-app\build_apk.py
 输出默认写入 `android-app/build/RhodesProxy.apk`。如 SDK 目录结构不标准，可改为显式设置
 `ANDROID_BUILD_TOOLS` 与 `ANDROID_PLATFORM_JAR`。
 
+## Release 打包
+
+Release 以 `android-proxy.zip` 发布，包内包含 `android-app/RhodesProxy.apk`、本 README、
+`post-builder.html`、配置文档与许可文件；不单独发布 APK。Release 工作流使用固定签名密钥
+构建 APK，CI 使用 debug 签名 APK 验证同一打包流程。
+
 ### 签名
 
 - 本地开发未设置签名变量时，构建脚本在忽略目录中生成临时调试签名库并复用。
-- CI/Release 通过以下环境变量使用固定签名库：
+- Release 工作流通过以下环境变量使用固定签名库：
   - `ANDROID_KEYSTORE`（签名库文件路径）
   - `ANDROID_KEYSTORE_PASSWORD`
   - `ANDROID_KEY_ALIAS`

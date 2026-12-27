@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-binaries:
+  windows-ios-bundles:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,19 +46,17 @@ jobs:
           Push-Location ios-cve-proxy
           go build -trimpath -ldflags "-s -w" -o ..\dist\rhodes-ios-proxy.exe .
           Pop-Location
-      - name: Package release bundles
+      - name: Package Windows and iOS bundles
         shell: pwsh
         run: |
-          python scripts/package_release.py --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
+          python scripts/package_release.py --bundle windows --bundle ios --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-binaries
-          path: |
-            dist/*.exe
-            dist/*.zip
+          name: windows-ios-bundles
+          path: dist/*.zip
           if-no-files-found: error
 
-  android-apk:
+  android-bundle:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,14 +87,17 @@ jobs:
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           python3 android-app/build_apk.py --output dist/RhodesProxy.apk
+      - name: Package Android bundle
+        run: |
+          python3 scripts/package_release.py --bundle android --android-apk dist/RhodesProxy.apk --output-dir dist
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: dist/RhodesProxy.apk
+          name: android-bundle
+          path: dist/android-proxy.zip
           if-no-files-found: error
 
   release:
-    needs: [windows-binaries, android-apk]
+    needs: [windows-ios-bundles, android-bundle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -111,14 +112,20 @@ jobs:
       - name: Create checksums
         run: |
           cd artifacts
-          sha256sum * > SHA256SUMS
+          sha256sum windows-proxy.zip ios-cve-proxy.zip android-proxy.zip > SHA256SUMS
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          assets=(
+            artifacts/windows-proxy.zip
+            artifacts/ios-cve-proxy.zip
+            artifacts/android-proxy.zip
+            artifacts/SHA256SUMS
+          )
           if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
-            gh release create "$RELEASE_TAG" artifacts/* --title "$RELEASE_TAG" --generate-notes
+            gh release create "$RELEASE_TAG" "${assets[@]}" --title "$RELEASE_TAG" --generate-notes
           else
-            gh release create "$RELEASE_TAG" artifacts/* --target "$GITHUB_SHA" --title "$RELEASE_TAG" --generate-notes
+            gh release create "$RELEASE_TAG" "${assets[@]}" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --generate-notes
           fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package prebuilt Windows and iOS proxies with their launchers and helpers."""
+"""Package prebuilt Windows, iOS and Android release bundles."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_DIR = ROOT / "dist"
+BUNDLE_NAMES = ("windows", "ios", "android")
 
 SHARED_FILES = (
     (Path("post-builder/post-builder.html"), "post-builder.html"),
@@ -33,6 +34,9 @@ IOS_SUPPORT_FILES = (
     "run.ps1",
     "stop.ps1",
     "allow-firewall.ps1",
+    "README.md",
+)
+ANDROID_SUPPORT_FILES = (
     "README.md",
 )
 
@@ -82,19 +86,37 @@ def build_ios_bundle(root: Path, ios_exe: Path, output_path: Path) -> Path:
     return _write_zip(output_path, entries)
 
 
+def build_android_bundle(root: Path, android_apk: Path, output_path: Path) -> Path:
+    entries: list[tuple[Path, str]] = []
+    _add_verified(entries, android_apk, "android-app/RhodesProxy.apk")
+    for name in ANDROID_SUPPORT_FILES:
+        _add_verified(entries, root / "android-app" / name, f"android-app/{name}")
+    entries.extend(_shared_entries(root))
+    return _write_zip(output_path, entries)
+
+
 def package_release(
     root: Path,
     windows_exe: Path,
     ios_exe: Path,
+    android_apk: Path,
     output_dir: Path,
-) -> tuple[Path, Path]:
+) -> tuple[Path, Path, Path]:
     windows_bundle = build_windows_bundle(root, windows_exe, output_dir / "windows-proxy.zip")
     ios_bundle = build_ios_bundle(root, ios_exe, output_dir / "ios-cve-proxy.zip")
-    return windows_bundle, ios_bundle
+    android_bundle = build_android_bundle(root, android_apk, output_dir / "android-proxy.zip")
+    return windows_bundle, ios_bundle, android_bundle
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="打包 Windows 与 iOS 预编译 Release 压缩包")
+    parser = argparse.ArgumentParser(description="打包 Windows、iOS 与 Android 预编译 Release 压缩包")
+    parser.add_argument(
+        "--bundle",
+        action="append",
+        choices=BUNDLE_NAMES,
+        dest="bundles",
+        help="只打包指定组件，可重复指定；默认打包全部",
+    )
     parser.add_argument(
         "--windows-exe",
         default=str(DEFAULT_OUTPUT_DIR / "windows-proxy.exe"),
@@ -106,19 +128,45 @@ def main(argv: list[str] | None = None) -> int:
         help="已构建的 rhodes-ios-proxy.exe 路径",
     )
     parser.add_argument(
+        "--android-apk",
+        default=str(DEFAULT_OUTPUT_DIR / "RhodesProxy.apk"),
+        help="已构建的 RhodesProxy.apk 路径",
+    )
+    parser.add_argument(
         "--output-dir",
         default=str(DEFAULT_OUTPUT_DIR),
         help="压缩包输出目录（默认 dist）",
     )
     args = parser.parse_args(argv)
+    selected = list(dict.fromkeys(args.bundles or BUNDLE_NAMES))
+    output_dir = Path(args.output_dir).expanduser().resolve()
 
+    bundles: list[Path] = []
     try:
-        bundles = package_release(
-            ROOT,
-            Path(args.windows_exe).expanduser().resolve(),
-            Path(args.ios_exe).expanduser().resolve(),
-            Path(args.output_dir).expanduser().resolve(),
-        )
+        if "windows" in selected:
+            bundles.append(
+                build_windows_bundle(
+                    ROOT,
+                    Path(args.windows_exe).expanduser().resolve(),
+                    output_dir / "windows-proxy.zip",
+                )
+            )
+        if "ios" in selected:
+            bundles.append(
+                build_ios_bundle(
+                    ROOT,
+                    Path(args.ios_exe).expanduser().resolve(),
+                    output_dir / "ios-cve-proxy.zip",
+                )
+            )
+        if "android" in selected:
+            bundles.append(
+                build_android_bundle(
+                    ROOT,
+                    Path(args.android_apk).expanduser().resolve(),
+                    output_dir / "android-proxy.zip",
+                )
+            )
     except OSError as exc:
         print(f"打包失败: {exc}", file=sys.stderr)
         return 1

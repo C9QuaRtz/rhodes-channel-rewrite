@@ -70,9 +70,9 @@
 
 ## 快速开始
 
-Release 提供 `windows-proxy.zip` 与 `ios-cve-proxy.zip`，包内已包含对应可执行文件、
-启动器、证书或网络辅助脚本，以及可直接打开的 `post-builder.html`。解压后可直接按对应
-平台指引运行。三端使用同一份配置文件，运行流程彼此独立，选择游戏所在平台即可。
+Release 提供 `windows-proxy.zip`、`ios-cve-proxy.zip` 与 `android-proxy.zip`，包内已包含
+对应可执行文件或 APK、启动器或辅助脚本，以及可直接打开的 `post-builder.html`。解压后可
+直接按对应平台指引运行。三端使用同一份配置文件，运行流程彼此独立，选择游戏所在平台即可。
 
 ### 准备配置（三端通用）
 
@@ -142,8 +142,8 @@ python windows-proxy\start.py --config rhodes-posts.json --build
 
 **安装与启动**
 
-安装 APK（下例中 `<apk-path>` 为 Release 下载的 `RhodesProxy.apk`，或本地构建产物
-`android-app\build\RhodesProxy.apk`）：
+安装 APK（下例中 `<apk-path>` 为 Release 的 `android-proxy.zip` 解压出的
+`android-app\RhodesProxy.apk`，或本地构建产物 `android-app\build\RhodesProxy.apk`）：
 
 ```powershell
 adb -s <device-serial> install -r <apk-path>
@@ -253,18 +253,19 @@ python -m unittest discover -s scripts -p "test_*.py" -v
 python scripts\check_public_tree.py
 ```
 
-GitHub Actions 在 push/PR 时执行公开树审计、Go 测试与构建检查、构建器校验和 Android 编译；
-推送 `v*` 标签或手动触发 Release 工作流时，构建并发布：
+GitHub Actions 在 push/PR 时执行公开树审计、Go 测试与构建检查、构建器校验、Android 编译
+与三端压缩包打包校验；推送 `v*` 标签或手动触发 Release 工作流时，构建并发布：
 
-- `windows-proxy.zip`、`ios-cve-proxy.zip`（含可执行文件、启动器、辅助脚本、
-  `post-builder.html`、配置文档、`LICENSE` 与 `THIRD_PARTY_NOTICES.md`）
-- `windows-proxy.exe`（未签名）
-- `rhodes-ios-proxy.exe`（未签名）
-- `RhodesProxy.apk`（固定签名）
+- `windows-proxy.zip`（含 `windows-proxy.exe`、启动器、证书脚本与模块 README）
+- `ios-cve-proxy.zip`（含 `rhodes-ios-proxy.exe`、启动器、后台/防火墙脚本与模块 README）
+- `android-proxy.zip`（含固定签名的 `android-app/RhodesProxy.apk` 与模块 README）
 - `SHA256SUMS`
 
+三个压缩包根目录均包含 `post-builder.html`、`docs/posts-config.md`、`LICENSE` 与
+`THIRD_PARTY_NOTICES.md`。Release 不单独发布 exe 或 APK，除校验和外只提供上述三个压缩包。
+
 Windows 与 iOS 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构建，避免额外的 C 运行时
-依赖；发布压缩包按本仓库目录结构组织，可执行文件与启动器位于各自模块目录中。
+依赖；发布压缩包按本仓库目录结构组织，可执行文件、APK 与启动器位于各自模块目录中。
 
 固定签名 APK 需要维护者在 GitHub Secrets 配置
 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 与
@@ -306,9 +307,11 @@ configurations, logs and private keys. Every installation generates its own loca
 protect generated private keys, restrict network exposure and remove all certificates and
 proxy settings after testing. See `SECURITY.md` for details.
 
-Prebuilt release bundles include the Windows and iOS executables together with their
-launchers, helper scripts and the offline configuration builder. Go is required only
-when building from source.
+Prebuilt release bundles cover Windows, iOS and Android: the platform executables or
+signed Android APK together with their helpers, module docs, the offline configuration
+builder and license files. Releases publish only the three ZIP bundles and
+`SHA256SUMS`; standalone executables and APKs are not attached. Go is required only when
+building from source.
 
 Source code is licensed under MIT; see `THIRD_PARTY_NOTICES.md` for third-party notices
 and provenance details.
