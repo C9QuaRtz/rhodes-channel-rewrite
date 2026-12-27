@@ -20,16 +20,24 @@ complying with applicable law, service terms and platform policies.
 
 ## iOS module warning
 
-The iOS proxy reproduces behavior described in the public CVE-2026-114015
-advisory. It is dual-use security research code:
+The two iOS proxy implementations (`ios-proxy-on-windows/` and
+`ios-proxy-on-linux/`) reproduce behavior described in the public
+CVE-2026-114015 advisory. They are dual-use security research code:
 
 - Run it only on your own unpatched test device and a local network you
   control.
 - Update affected devices when fixes are available.
-- Keep the Wi-Fi proxy disabled and stop the PC-side proxy immediately after
-  testing.
-- Executable releases of this module may be subject to platform abuse or
-  acceptable-use review.
+- The Windows implementation is a manual HTTP proxy. Restrict the listener
+  with a firewall, clear the Wi-Fi manual proxy setting, and stop the PC-side
+  process immediately after testing.
+- The Linux implementation requires root and temporarily changes ARP state,
+  an independent nftables table, scoped iptables rules, and IPv4 sysctls for
+  one explicitly specified phone. Use it only on an isolated L2 network with
+  IPv6 disabled, stop it with `Ctrl+C` (or run
+  `ios-proxy-on-linux/start.sh --cleanup` after an abnormal exit), and verify
+  that the `ip rhodes_arp` nft table, sysctls, and ARP state are restored.
+- Compiled release bundles for both implementations may be subject to
+  platform abuse or acceptable-use review.
 
 ## Local certificate lifecycle
 
@@ -40,7 +48,11 @@ advisory. It is dual-use security research code:
   `windows-proxy/uninstall-ca.cmd` after testing.
 - On Android, private material is written under the root-only proxy runtime
   directory and the CA is installed only for the active proxy session.
-- On iOS, the witness identity is generated in memory at startup.
+- On iOS (both implementations), the witness identity is generated in memory
+  at startup. The Linux implementation stores only network rollback state
+  (interface, IP/MAC addresses, sysctls, and scoped rule descriptions) in
+  `/run/rhodes-arp-proxy/state.json` with root-only permissions; it does not
+  store TLS private keys there.
 
 Never share generated private keys, configuration files containing private
 images, or proxy logs without reviewing them first.

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (for example v1.0.0)"
+        description: "Release tag (for example v1.1.0)"
         required: true
         type: string
 
@@ -28,7 +28,7 @@ jobs:
       - name: Run Go tests
         shell: pwsh
         run: |
-          foreach ($module in @('shared\go\postsrewrite','windows-proxy','android-proxy','ios-cve-proxy')) {
+          foreach ($module in @('shared\go\postsrewrite','shared\go\iosproxy','ios-proxy-on-linux','windows-proxy','android-proxy','ios-proxy-on-windows')) {
             Push-Location $module
             go test ./... -count=1
             go vet ./...
@@ -43,7 +43,7 @@ jobs:
           Push-Location windows-proxy
           go build -trimpath -ldflags "-s -w" -o ..\dist\windows-proxy.exe .
           Pop-Location
-          Push-Location ios-cve-proxy
+          Push-Location ios-proxy-on-windows
           go build -trimpath -ldflags "-s -w" -o ..\dist\rhodes-ios-proxy.exe .
           Pop-Location
       - name: Package Windows and iOS bundles
@@ -54,6 +54,38 @@ jobs:
         with:
           name: windows-ios-bundles
           path: dist/*.zip
+          if-no-files-found: error
+
+  linux-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test Linux proxy
+        working-directory: ios-proxy-on-linux
+        run: |
+          go test ./... -count=1
+          go vet ./...
+      - name: Build and package Linux bundle
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          (
+            cd ios-proxy-on-linux
+            GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../dist/rhodes-ios-proxy-linux .
+          )
+          python3 scripts/package_release.py --bundle linux --linux-exe dist/rhodes-ios-proxy-linux --output-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: dist/ios-proxy-on-linux.zip
           if-no-files-found: error
 
   android-bundle:
@@ -97,7 +129,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [windows-ios-bundles, android-bundle]
+    needs: [windows-ios-bundles, linux-bundle, android-bundle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -112,7 +144,7 @@ jobs:
       - name: Create checksums
         run: |
           cd artifacts
-          sha256sum windows-proxy.zip ios-cve-proxy.zip android-proxy.zip > SHA256SUMS
+          sha256sum windows-proxy.zip ios-cve-proxy.zip ios-proxy-on-linux.zip android-proxy.zip > SHA256SUMS
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,6 +153,7 @@ jobs:
           assets=(
             artifacts/windows-proxy.zip
             artifacts/ios-cve-proxy.zip
+            artifacts/ios-proxy-on-linux.zip
             artifacts/android-proxy.zip
             artifacts/SHA256SUMS
           )

@@ -1,4 +1,4 @@
-# iOS 本地 HTTPS 研究代理
+# iOS 本地 HTTPS 研究代理（Windows 实现）
 
 > **高风险与合规提示**
 >
@@ -29,24 +29,25 @@
 5. 需要放行防火墙时，在管理员 PowerShell 中显式传入手机所在网段的 CIDR：
 
    ```powershell
-   pwsh -File ios-cve-proxy\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
+   pwsh -File ios-proxy-on-windows\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
    ```
 
 ## 启动
 
-Release 的 `ios-cve-proxy.zip` 包含 `rhodes-ios-proxy.exe`、启动器、后台与防火墙脚本、
-模块 README、`post-builder.html` 与许可文件。解压后把 `rhodes-posts.json` 放在解压目录
-根层，在仓库根目录或解压目录运行：
+Release 的 `ios-cve-proxy.zip` 内包含 `ios-proxy-on-windows/` 目录，其中有
+`rhodes-ios-proxy.exe`、启动器、后台与防火墙脚本、模块 README；压缩包根层另有
+`post-builder.html`、`docs/posts-config.md` 与许可文件。解压后把 `rhodes-posts.json`
+放在解压目录根层，在仓库根目录或解压目录运行：
 
 ```powershell
-python ios-cve-proxy\start.py --config rhodes-posts.json
+python ios-proxy-on-windows\start.py --config rhodes-posts.json
 ```
 
-启动器默认直接运行 `ios-cve-proxy\rhodes-ios-proxy.exe`。仅从源码运行或修改代码后需要
+启动器默认直接运行 `ios-proxy-on-windows\rhodes-ios-proxy.exe`。仅从源码运行或修改代码后需要
 重新编译时，传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
-python ios-cve-proxy\start.py --config rhodes-posts.json --build
+python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
 ```
 
 可选参数：
@@ -68,9 +69,9 @@ python ios-cve-proxy\start.py --config rhodes-posts.json --build
 后台启动与 PID 管理可使用：
 
 ```powershell
-pwsh -File ios-cve-proxy\run.ps1 -Config rhodes-posts.json
-pwsh -File ios-cve-proxy\run.ps1 -Config rhodes-posts.json -Build
-pwsh -File ios-cve-proxy\stop.ps1
+pwsh -File ios-proxy-on-windows\run.ps1 -Config rhodes-posts.json
+pwsh -File ios-proxy-on-windows\run.ps1 -Config rhodes-posts.json -Build
+pwsh -File ios-proxy-on-windows\stop.ps1
 ```
 
 `run.ps1` 默认直接使用已有可执行文件；需要从源码重新构建时加 `-Build`。
@@ -102,13 +103,36 @@ pwsh -File ios-cve-proxy\stop.ps1
 
 配置字段、排序与富文本语法见 [`../docs/posts-config.md`](../docs/posts-config.md)。
 
+## 与 Linux 实现的差异
+
+本实现与 [`../ios-proxy-on-linux/`](../ios-proxy-on-linux/README.md) 共用
+`shared/go/iosproxy` 中的证书、SNI 解析与改写逻辑，但接入方式不同：
+
+- **Windows（本模块）**：作为普通 HTTP `CONNECT` 代理运行，需要在 iPhone 的 Wi-Fi
+  设置中手动填写代理服务器和端口 `8463`；PC 不需要 root，也不修改路由器、ARP、nftables
+  或系统转发设置。启动与构建使用 `start.py`，后台管理使用 `run.ps1` / `stop.ps1`。
+  发布包为 `ios-cve-proxy.zip`。
+- **Linux（透明模块）**：iPhone 不配置任何代理或 CA；Linux 须位于同一二层局域网（最好
+  有线接入隔离 AP），以 root 运行（`start.sh` 在非 root 时自动 sudo），通过单向 ARP 回复 +
+  独立 nftables 表把该手机的 TCP/443 重定向到本地透明监听器并拒绝 UDP/443；需要显式指定
+  网卡 `--iface` 和单个手机地址 `--phone-ip`。启动使用
+  `./ios-proxy-on-linux/start.sh --iface ... --phone-ip ... --config ...`，按 `Ctrl+C`
+  安全恢复网络状态；更适合受控隔离的 AP/实验网络，且要求关闭 AP 的 IPv6 或确认目标域名
+  没有 AAAA。发布包为 `ios-proxy-on-linux.zip`（`linux/amd64` 预编译二进制）。
+- 两者目标设备与适用范围相同：仅限本人拥有、低于 iOS/iPadOS `18.7.13` 与 `27.3.1`
+  的未修补测试设备。
+
 ## 本地验证
 
 ```powershell
-cd ios-cve-proxy
+cd ios-proxy-on-windows
+go test ./... -count=1
+go vet ./...
+
+cd ..\shared\go\iosproxy
 go test ./... -count=1
 go vet ./...
 ```
 
-测试覆盖动态畸形叶证书结构、真实 ClientHello SNI 解析、目标列表解析与错误输入，不需要
-访问外部网络或依赖静态证书文件。
+本目录测试覆盖 CONNECT 入口、非目标 SNI 透传与错误请求；证书结构、ClientHello/SNI、
+MITM 与改写逻辑测试位于 `shared/go/iosproxy`。测试不需要访问外部网络或依赖静态证书文件。

@@ -1,6 +1,6 @@
 # 新帖配置规范（v1）
 
-本文件定义 `post-builder/`、`shared/go/postsrewrite`、三端代理与 Android 应用共同使用的
+本文件定义 `post-builder/`、`shared/go/postsrewrite`、各端代理与 Android 应用共同使用的
 `rhodes-posts.json` 格式与运行行为。
 
 ## 1. 配置文件
@@ -100,8 +100,8 @@ U+200B）。该处理幂等，不改变可见文本。
 
 ## 4. 代理端行为
 
-适用于 `windows-proxy`、`android-proxy` 与 `ios-cve-proxy`，共同复用
-`shared/go/postsrewrite`。
+适用于 `windows-proxy`、`android-proxy`、`ios-proxy-on-windows` 与
+`ios-proxy-on-linux`，共同复用 `shared/go/postsrewrite`。
 
 ### 配置加载
 
@@ -176,7 +176,8 @@ U+200B）。该处理幂等，不改变可见文本。
 ### 页面与范围
 
 - 页面、脚本与样式始终从真实上游转发，不在仓库或安装包中保存官方页面副本。
-- Windows 与 iOS 代理仅拦截指定 SNI；Android 通过 hosts 将目标域名导向本地代理。
+- `windows-proxy`、`ios-proxy-on-windows` 与 `ios-proxy-on-linux` 仅拦截指定 SNI；
+  Android 通过 hosts 将目标域名导向本地代理。
 - 其他域名与其他 TLS 连接保持原始转发/透传，不经过内容改写。
 
 ## 5. 构建器要求
@@ -201,4 +202,5 @@ python post-builder\build.py
 
 - Windows：项目根目录 `rhodes-posts.json`，可通过 `start.py --config` 覆盖。
 - Android 应用：`/data/local/tmp/rhodes-mitm/posts.json`，由应用校验后原子写入。
-- iOS 代理：默认读取项目根目录 `rhodes-posts.json`，可通过 `--config` 覆盖。
+- `ios-proxy-on-windows` 与 `ios-proxy-on-linux`：默认读取项目或 Release 解压目录的
+  `rhodes-posts.json`，可通过 `--config` 覆盖。

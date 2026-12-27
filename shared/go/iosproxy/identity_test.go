@@ -1,4 +1,4 @@
-package main
+package iosproxy
 
 import (
 	"crypto/x509"
@@ -6,7 +6,7 @@ import (
 )
 
 func TestWitnessLeafOnlyParsesInControlMode(t *testing.T) {
-	control, err := newWitnessIdentity(true)
+	control, err := NewWitnessIdentity(true)
 	if err != nil {
 		t.Fatalf("control identity: %v", err)
 	}
@@ -14,7 +14,7 @@ func TestWitnessLeafOnlyParsesInControlMode(t *testing.T) {
 		t.Fatalf("control leaf must parse: %v", err)
 	}
 
-	witness, err := newWitnessIdentity(false)
+	witness, err := NewWitnessIdentity(false)
 	if err != nil {
 		t.Fatalf("witness identity: %v", err)
 	}
@@ -30,15 +30,24 @@ func TestWitnessLeafOnlyParsesInControlMode(t *testing.T) {
 }
 
 func TestWitnessIdentityIsRandom(t *testing.T) {
-	first, err := newWitnessIdentity(false)
+	first, err := NewWitnessIdentity(false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := newWitnessIdentity(false)
+	second, err := NewWitnessIdentity(false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(first.leafDER) == string(second.leafDER) {
 		t.Fatal("two witness identities reused the same certificate material")
+	}
+}
+
+func TestCompactTBSCertificateRejectsGarbage(t *testing.T) {
+	if _, err := compactTBSCertificate([]byte{0x30, 0x01, 0x00}); err == nil {
+		t.Fatal("invalid TBSCertificate should fail")
+	}
+	if _, err := compactTBSCertificate(nil); err == nil {
+		t.Fatal("nil certificate should fail")
 	}
 }

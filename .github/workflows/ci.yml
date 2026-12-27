@@ -28,9 +28,11 @@ jobs:
       matrix:
         module:
           - shared/go/postsrewrite
+          - shared/go/iosproxy
+          - ios-proxy-on-linux
           - windows-proxy
           - android-proxy
-          - ios-cve-proxy
+          - ios-proxy-on-windows
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -64,13 +66,35 @@ jobs:
           Push-Location windows-proxy
           go build -trimpath -ldflags "-s -w" -o ..\dist\windows-proxy.exe .
           Pop-Location
-          Push-Location ios-cve-proxy
+          Push-Location ios-proxy-on-windows
           go build -trimpath -ldflags "-s -w" -o ..\dist\rhodes-ios-proxy.exe .
           Pop-Location
       - name: Validate release bundles
         shell: pwsh
         run: |
           python scripts/package_release.py --bundle windows --bundle ios --windows-exe dist/windows-proxy.exe --ios-exe dist/rhodes-ios-proxy.exe --output-dir dist
+
+  linux-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Linux proxy and validate bundle
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          (
+            cd ios-proxy-on-linux
+            GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../dist/rhodes-ios-proxy-linux .
+          )
+          python3 scripts/package_release.py --bundle linux --linux-exe dist/rhodes-ios-proxy-linux --output-dir dist
 
   android-build:
     runs-on: ubuntu-latest

@@ -16,10 +16,10 @@ no `LICENSE`/`COPYING` file was present:
 
 Without an explicit redistribution license, the project does not include,
 vendor, copy or ship source code, binaries or derivative files from those
-repositories. The iOS module is an independent implementation written for
-this project and only cites the public vulnerability behavior and advisories
-as technical references. Local reference clones and bundled toolchains are
-excluded from the public tree.
+repositories. The iOS modules (Windows and Linux) are independent
+implementations written for this project and only cite the public
+vulnerability behavior and advisories as technical references. Local
+reference clones and bundled toolchains are excluded from the public tree.
 
 ## Official game resources
 

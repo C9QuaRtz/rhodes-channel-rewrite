@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package prebuilt Windows, iOS and Android release bundles."""
+"""Package prebuilt Windows, iOS, Linux and Android release bundles."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_DIR = ROOT / "dist"
-BUNDLE_NAMES = ("windows", "ios", "android")
+BUNDLE_NAMES = ("windows", "ios", "linux", "android")
 
 SHARED_FILES = (
     (Path("post-builder/post-builder.html"), "post-builder.html"),
@@ -34,6 +34,10 @@ IOS_SUPPORT_FILES = (
     "run.ps1",
     "stop.ps1",
     "allow-firewall.ps1",
+    "README.md",
+)
+LINUX_SUPPORT_FILES = (
+    "start.sh",
     "README.md",
 )
 ANDROID_SUPPORT_FILES = (
@@ -79,9 +83,18 @@ def build_windows_bundle(root: Path, windows_exe: Path, output_path: Path) -> Pa
 
 def build_ios_bundle(root: Path, ios_exe: Path, output_path: Path) -> Path:
     entries: list[tuple[Path, str]] = []
-    _add_verified(entries, ios_exe, "ios-cve-proxy/rhodes-ios-proxy.exe")
+    _add_verified(entries, ios_exe, "ios-proxy-on-windows/rhodes-ios-proxy.exe")
     for name in IOS_SUPPORT_FILES:
-        _add_verified(entries, root / "ios-cve-proxy" / name, f"ios-cve-proxy/{name}")
+        _add_verified(entries, root / "ios-proxy-on-windows" / name, f"ios-proxy-on-windows/{name}")
+    entries.extend(_shared_entries(root))
+    return _write_zip(output_path, entries)
+
+
+def build_linux_bundle(root: Path, linux_exe: Path, output_path: Path) -> Path:
+    entries: list[tuple[Path, str]] = []
+    _add_verified(entries, linux_exe, "ios-proxy-on-linux/rhodes-ios-proxy")
+    for name in LINUX_SUPPORT_FILES:
+        _add_verified(entries, root / "ios-proxy-on-linux" / name, f"ios-proxy-on-linux/{name}")
     entries.extend(_shared_entries(root))
     return _write_zip(output_path, entries)
 
@@ -99,17 +112,19 @@ def package_release(
     root: Path,
     windows_exe: Path,
     ios_exe: Path,
+    linux_exe: Path,
     android_apk: Path,
     output_dir: Path,
-) -> tuple[Path, Path, Path]:
+) -> tuple[Path, Path, Path, Path]:
     windows_bundle = build_windows_bundle(root, windows_exe, output_dir / "windows-proxy.zip")
     ios_bundle = build_ios_bundle(root, ios_exe, output_dir / "ios-cve-proxy.zip")
+    linux_bundle = build_linux_bundle(root, linux_exe, output_dir / "ios-proxy-on-linux.zip")
     android_bundle = build_android_bundle(root, android_apk, output_dir / "android-proxy.zip")
-    return windows_bundle, ios_bundle, android_bundle
+    return windows_bundle, ios_bundle, linux_bundle, android_bundle
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="打包 Windows、iOS 与 Android 预编译 Release 压缩包")
+    parser = argparse.ArgumentParser(description="打包 Windows、iOS、Linux 与 Android 预编译 Release 压缩包")
     parser.add_argument(
         "--bundle",
         action="append",
@@ -126,6 +141,11 @@ def main(argv: list[str] | None = None) -> int:
         "--ios-exe",
         default=str(DEFAULT_OUTPUT_DIR / "rhodes-ios-proxy.exe"),
         help="已构建的 rhodes-ios-proxy.exe 路径",
+    )
+    parser.add_argument(
+        "--linux-exe",
+        default=str(DEFAULT_OUTPUT_DIR / "rhodes-ios-proxy-linux"),
+        help="已构建的 Linux amd64 透明代理二进制路径",
     )
     parser.add_argument(
         "--android-apk",
@@ -157,6 +177,14 @@ def main(argv: list[str] | None = None) -> int:
                     ROOT,
                     Path(args.ios_exe).expanduser().resolve(),
                     output_dir / "ios-cve-proxy.zip",
+                )
+            )
+        if "linux" in selected:
+            bundles.append(
+                build_linux_bundle(
+                    ROOT,
+                    Path(args.linux_exe).expanduser().resolve(),
+                    output_dir / "ios-proxy-on-linux.zip",
                 )
             )
         if "android" in selected:

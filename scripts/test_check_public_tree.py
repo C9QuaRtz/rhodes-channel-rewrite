@@ -14,6 +14,8 @@ class PublicTreeRulesTests(unittest.TestCase):
     def test_allowed_core_paths(self):
         self.assertEqual(check_public_tree.validate_path("shared/go/postsrewrite/rewrite.go"), [])
         self.assertEqual(check_public_tree.validate_path("android-app/src/com/rhodes/proxy/MainActivity.java"), [])
+        self.assertEqual(check_public_tree.validate_path("ios-proxy-on-linux/arp_linux.go"), [])
+        self.assertEqual(check_public_tree.validate_path("ios-proxy-on-windows/main.go"), [])
         self.assertEqual(check_public_tree.validate_path("README.md"), [])
 
     def test_rejects_private_and_local_paths(self):
@@ -23,7 +25,7 @@ class PublicTreeRulesTests(unittest.TestCase):
             "post-builder/emoji.png",
             "windows-proxy/certs/ca.key",
             "android-app/build/RhodesProxy.apk",
-            "ios-cve-proxy/rhodes-ios-proxy.exe",
+            "ios-proxy-on-windows/rhodes-ios-proxy.exe",
             "shared/generated.log",
         ):
             self.assertTrue(check_public_tree.validate_path(path), path)

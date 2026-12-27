@@ -1,4 +1,4 @@
-package main
+package iosproxy
 
 import (
 	"bytes"
@@ -33,9 +33,9 @@ func TestReadClientHelloExtractsSNI(t *testing.T) {
 		_ = clientConn.Close()
 	}()
 
-	raw, sni, err := readClientHello(proxyConn)
+	raw, sni, err := ReadClientHello(proxyConn)
 	if err != nil {
-		t.Fatalf("readClientHello: %v", err)
+		t.Fatalf("ReadClientHello: %v", err)
 	}
 	if sni != "example.invalid" {
 		t.Fatalf("SNI = %q, want example.invalid", sni)
@@ -48,24 +48,15 @@ func TestReadClientHelloExtractsSNI(t *testing.T) {
 }
 
 func TestParseTargetsNormalizesAndRejectsEmpty(t *testing.T) {
-	targets, order, err := parseTargets("Example.Invalid., example.invalid ,other.invalid")
+	targets, order, err := ParseTargets("Example.Invalid., example.invalid ,other.invalid")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(targets) != 2 || len(order) != 2 || order[0] != "example.invalid" || order[1] != "other.invalid" {
 		t.Fatalf("unexpected targets: %v %v", targets, order)
 	}
-	if _, _, err := parseTargets(" , "); err == nil {
+	if _, _, err := ParseTargets(" , "); err == nil {
 		t.Fatal("empty target list should fail")
-	}
-}
-
-func TestCompactTBSCertificateRejectsGarbage(t *testing.T) {
-	if _, err := compactTBSCertificate([]byte{0x30, 0x01, 0x00}); err == nil {
-		t.Fatal("invalid TBSCertificate should fail")
-	}
-	if _, err := compactTBSCertificate(nil); err == nil {
-		t.Fatal("nil certificate should fail")
 	}
 }
 
@@ -122,7 +113,7 @@ func TestMarkReadRewriteReturnsUpdatedBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	app := &proxyApp{}
+	app := &Server{}
 	handled, body := app.handleSyntheticWrites(&output, req, []byte(`{"lastSeenId":"NEW_A"}`), rw, false)
 	if handled {
 		t.Fatal("mark-read with known official id should be forwarded, not short-circuited")

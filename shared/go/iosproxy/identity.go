@@ -1,4 +1,4 @@
-package main
+package iosproxy
 
 import (
 	"crypto/rand"
@@ -15,12 +15,16 @@ import (
 	"time"
 )
 
-type witnessIdentity struct {
+// WitnessIdentity is the per-process key and malformed (or control) leaf
+// certificate used for the CVE-2026-114015 certificate chain.
+type WitnessIdentity struct {
 	cert    tls.Certificate
 	leafDER []byte
 }
 
-type originChainCache struct {
+// OriginChainCache caches real upstream certificate chains fetched over a
+// direct TLS connection.
+type OriginChainCache struct {
 	mu      sync.Mutex
 	ttl     time.Duration
 	entries map[string]originChainEntry
@@ -31,14 +35,16 @@ type originChainEntry struct {
 	certs   [][]byte
 }
 
-func newOriginChainCache() *originChainCache {
-	return &originChainCache{
+// NewOriginChainCache returns a cache with the default 10 minute TTL.
+func NewOriginChainCache() *OriginChainCache {
+	return &OriginChainCache{
 		ttl:     10 * time.Minute,
 		entries: make(map[string]originChainEntry),
 	}
 }
 
-func (c *originChainCache) get(host string) ([][]byte, error) {
+// Get returns the cached or freshly fetched chain for host.
+func (c *OriginChainCache) Get(host string) ([][]byte, error) {
 	key := strings.ToLower(strings.TrimSpace(host))
 	c.mu.Lock()
 	if entry, ok := c.entries[key]; ok && time.Since(entry.fetched) < c.ttl {
@@ -88,10 +94,13 @@ func fetchOriginChain(host string) ([][]byte, error) {
 	return chain, nil
 }
 
-func newWitnessIdentity(control bool) (witnessIdentity, error) {
+// NewWitnessIdentity creates a fresh RSA key and leaf certificate. When
+// control is false the leaf is compacted to the malformed TBSCertificate-only
+// form required by CVE-2026-114015.
+func NewWitnessIdentity(control bool) (WitnessIdentity, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		return witnessIdentity{}, err
+		return WitnessIdentity{}, err
 	}
 	now := time.Now()
 	template := &x509.Certificate{
@@ -105,16 +114,16 @@ func newWitnessIdentity(control bool) (witnessIdentity, error) {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
-		return witnessIdentity{}, fmt.Errorf("create witness certificate: %w", err)
+		return WitnessIdentity{}, fmt.Errorf("create witness certificate: %w", err)
 	}
 	leaf := append([]byte(nil), der...)
 	if !control {
 		leaf, err = compactTBSCertificate(der)
 		if err != nil {
-			return witnessIdentity{}, err
+			return WitnessIdentity{}, err
 		}
 	}
-	return witnessIdentity{
+	return WitnessIdentity{
 		cert:    tls.Certificate{Certificate: [][]byte{leaf}, PrivateKey: key},
 		leafDER: leaf,
 	}, nil

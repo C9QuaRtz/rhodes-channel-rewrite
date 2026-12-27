@@ -1,7 +1,8 @@
 # Rhodes WebView Local Rewrite Toolkit
 
-一个只在本机运行的页面与配置改写工具集，包含 Windows、Android 与 iOS
-三端实现、共享 Go 核心、单文件配置构建器和完整文档。
+一个只在本机与受控局域网运行的页面与配置改写工具集，包含 Windows、Android 与 iOS
+三端实现（其中 iOS 提供 Windows 手动代理与 Linux 透明代理两种接入方式）、共享 Go 核心、
+单文件配置构建器和完整文档。
 
 ## 重要声明
 
@@ -34,27 +35,32 @@
 - **Android Root 会削弱设备隔离。** 应用需要 KernelSU 或 Magisk 的超级用户权限，并执行
   hosts bind mount 与临时系统 CA 安装。Root 环境下的恶意应用或被入侵的进程可能读取代理
   私钥、篡改配置与脚本，或干扰挂载和代理行为。请只在可信、可接受相应风险的设备上使用。
-- **iOS 模块属于 MitM 研究代码，且默认监听局域网。** 它会利用未修补系统的证书校验行为
-  解密并改写目标域名的 TLS 流量；代理默认监听 `0.0.0.0:8463` 且没有客户端认证，同一网络
-  中可访问该端口的设备可能借道该代理。请仅在本人设备与受控局域网中使用，用防火墙把来源
-  限制到手机网段，切勿暴露到公网或公共 Wi-Fi；测试后立即关闭 iPhone 手动代理并停止 PC
-  端进程。
-- **异常退出可能残留代理配置。** 系统 PAC（`AutoConfigURL`）、Wi-Fi 手动代理、hosts 挂载
-  与临时证书在崩溃、断电或被强制终止时可能未清理。请按各端「停止与清理」步骤检查并恢复，
-  不要在代理仍开启时继续日常使用设备。
-- **配置、日志与证书可能包含敏感信息。** `rhodes-posts.json` 会内嵌你选择的头像、配图和
-  文案，代理日志及本地证书也可能泄露设备或网络信息。不要将它们提交到公开仓库或发送给他人。
+- **iOS 模块属于 MitM 研究代码，会改变网络入口。** Windows 实现作为 iPhone 手动 HTTP
+  代理默认监听 `0.0.0.0:8463` 且没有客户端认证，同一网络中的设备可能借道；Linux 实现需要
+  root，会临时修改单个测试手机的 ARP 映射、添加独立 nftables 表与 iptables 规则，并调整
+  IPv4 sysctl。请仅在本人设备与受控隔离局域网中使用：Windows 端用防火墙限制来源并在测试
+  后关闭手动代理；Linux 端关闭 AP 的 IPv6、按 `Ctrl+C` 安全退出，异常退出后用 `--cleanup`
+  恢复；切勿暴露到公网或公共 Wi-Fi。
+- **异常退出可能残留代理配置。** 系统 PAC（`AutoConfigURL`）、Wi-Fi 手动代理、hosts 挂载、
+  临时证书，以及 Linux 的 `ip rhodes_arp` 表、iptables 规则与 sysctl/ARP 状态在崩溃、断电
+  或被强制终止时可能未清理。请按各端「停止与清理」步骤检查并恢复，不要在代理仍开启时继续
+  日常使用设备。
+- **配置、日志、状态与证书可能包含敏感信息。** `rhodes-posts.json` 会内嵌你选择的头像、
+  配图和文案；代理日志、Linux 回滚状态文件及本地证书也可能泄露设备或网络信息。不要将它们
+  提交到公开仓库或发送给他人。
 
 ## 组件
 
 | 目录 | 作用 |
 | --- | --- |
 | `shared/go/postsrewrite` | 三端共用的配置校验、feed 改写、资源路由、本地点赞态与热加载逻辑 |
+| `shared/go/iosproxy` | Windows 与 Linux 两种 iOS 实现共用的证书、ClientHello/SNI 与改写服务逻辑 |
 | `shared/go/postsrewrite/certgen` | 每台设备独立生成 CA 与 180 天服务器证书 |
 | `windows-proxy/` | Windows 本地受信任 CA + PAC + HTTPS CONNECT 重写代理 |
 | `android-proxy/` | Android 本地 HTTPS 反向代理（Go） |
 | `android-app/` | 带 Root 开关、配置导入与证书初始化的 Android 应用源码 |
-| `ios-cve-proxy/` | 面向未修补 iOS/iPadOS 的本地 HTTPS 研究代理（独立重写） |
+| `ios-proxy-on-windows/` | 面向未修补 iOS/iPadOS 的 Windows 端本地 HTTPS 研究代理（iPhone 手动 HTTP 代理） |
+| `ios-proxy-on-linux/` | 面向未修补 iOS/iPadOS 的 Linux 透明 ARP + nftables + TLS 实现（Release 提供 linux/amd64 包） |
 | `post-builder/` | 纯前端单文件帖子配置生成器源码与构建产物 |
 | `docs/posts-config.md` | 配置格式、排序语义、富文本语法与代理行为规范 |
 
@@ -63,18 +69,24 @@
 - **Windows 端**：Windows 10/11 与 PowerShell；启动器需要 Python 3.10+（仅标准库）。
 - **Android 端**：Android 8.0（API 26）及以上、arm64（`arm64-v8a`）设备，已通过
   KernelSU 或 Magisk 获取 Root 并授权给本应用。
-- **iOS 端**：仅支持低于 iOS/iPadOS `18.7.13` 与 `27.3.1` 的未修补设备；PC 端启动器
-  需要 Python 3.10+（仅标准库）。
-- **源码构建**：Windows 与 iOS 模块需要 Go 1.22+；Android 代理与 APK 需要 Go 1.24+、
+- **iOS 设备要求**：仅支持低于 iOS/iPadOS `18.7.13` 与 `27.3.1` 的未修补设备。
+- **iOS（Windows 接入）**：PC 端启动器需要 Python 3.10+（仅标准库）。
+- **iOS（Linux 接入）**：Linux 主机需要 root（或 `CAP_NET_ADMIN` + `CAP_NET_RAW`）、
+  `nft` 与 `bash`，并位于与 iPhone 相同的二层 IPv4 网段；建议有线接入隔离 AP，并关闭
+  AP 的 IPv6。预编译 Release 面向 `linux/amd64`，其它架构需从源码构建。
+- **源码构建**：Windows 与两个 iOS 模块需要 Go 1.22+；Android 代理与 APK 需要 Go 1.24+、
   JDK 17+ 与 Android SDK（build-tools 和一个平台 `android.jar`）。
 
 ## 快速开始
 
-Release 提供 `windows-proxy.zip`、`ios-cve-proxy.zip` 与 `android-proxy.zip`，包内已包含
-对应可执行文件或 APK、启动器或辅助脚本，以及可直接打开的 `post-builder.html`。解压后可
-直接按对应平台指引运行。三端使用同一份配置文件，运行流程彼此独立，选择游戏所在平台即可。
+Release 提供 `windows-proxy.zip`、`ios-cve-proxy.zip`、`ios-proxy-on-linux.zip` 与
+`android-proxy.zip`，包内已包含对应可执行文件或 APK、启动器或辅助脚本、模块 README，
+以及位于包根、可直接打开的静态单页配置构建器 `post-builder.html`、配置文档与许可文件。
+解压后可直接按对应平台指引运行。各实现使用同一份配置文件，运行流程彼此独立。
+其中 `ios-cve-proxy.zip` 保留既有发布资产名，压缩包内目录为 `ios-proxy-on-windows/`；
+`ios-proxy-on-linux.zip` 内为 `ios-proxy-on-linux/`（`linux/amd64` 预编译二进制与启动脚本）。
 
-### 准备配置（三端通用）
+### 准备配置（各端通用）
 
 直接打开 `post-builder/post-builder.html`（Release 压缩包根目录中为 `post-builder.html`），
 添加帖子、导入头像和配图，然后导出 `rhodes-posts.json`。修改构建器源码后可重新生成：
@@ -84,7 +96,7 @@ python post-builder\build.py
 ```
 
 `rhodes-posts.json` 会包含你选择的图片和个人内容，因此仓库默认忽略所有同名文件；
-请勿将自己的配置提交到公开仓库。三端都会在启动或导入时校验配置；运行中修改会按文件状态热加载，
+请勿将自己的配置提交到公开仓库。各实现都会在启动或导入时校验配置；运行中修改会按文件状态热加载，
 重新加载失败时保留上一份有效配置。
 
 ### Windows 端
@@ -174,9 +186,9 @@ python android-app\build_apk.py
 调试签名库；正式发布使用 CI 注入的固定签名密钥。详见
 [`android-app/README.md`](android-app/README.md)。
 
-### iOS 端
+### iOS 端（Windows 代理）
 
-适用于在未修补的 iPhone/iPad 上运行游戏，并由同一局域网的 PC 提供代理。
+适用于在未修补的 iPhone/iPad 上运行游戏，并由同一局域网的 Windows PC 提供手动 HTTP 代理。
 
 **前置条件**
 
@@ -194,15 +206,15 @@ python android-app\build_apk.py
 在 PC 的仓库根目录或 Release 压缩包解压目录运行：
 
 ```powershell
-python ios-cve-proxy\start.py --config rhodes-posts.json
+python ios-proxy-on-windows\start.py --config rhodes-posts.json
 ```
 
-启动器默认直接运行 `ios-cve-proxy\rhodes-ios-proxy.exe`。代理默认监听 `0.0.0.0:8463`，
+启动器默认直接运行 `ios-proxy-on-windows\rhodes-ios-proxy.exe`。代理默认监听 `0.0.0.0:8463`，
 且没有客户端认证；若仅在本机验证，可额外传入 `--host 127.0.0.1`。需要放行 Windows
 防火墙时，在管理员 PowerShell 中运行：
 
 ```powershell
-pwsh -File ios-cve-proxy\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
+pwsh -File ios-proxy-on-windows\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
 ```
 
 随后在 iPhone 的 Wi-Fi 详情中将「配置代理」设为「手动」：服务器填写运行代理的 PC 局域网
@@ -212,19 +224,57 @@ pwsh -File ios-cve-proxy\allow-firewall.ps1 -RemoteAddress '<phone-subnet-cidr>'
 
 - 测试完成后立即在 iPhone 的 Wi-Fi 设置中将手动代理改回「关闭」。
 - 在 PC 终端按 `Ctrl+C` 停止前台代理；若使用后台模式，运行
-  `pwsh -File ios-cve-proxy\stop.ps1`。
-- 如需后台启动，可使用 `pwsh -File ios-cve-proxy\run.ps1 -Config rhodes-posts.json`。
+  `pwsh -File ios-proxy-on-windows\stop.ps1`。
+- 如需后台启动，可使用
+  `pwsh -File ios-proxy-on-windows\run.ps1 -Config rhodes-posts.json`。
 
 **从源码构建（可选）**
 
 仅在从源码运行或修改代码后需要重新编译时，传入 `--build`（需要 Go 1.22+）：
 
 ```powershell
-python ios-cve-proxy\start.py --config rhodes-posts.json --build
+python ios-proxy-on-windows\start.py --config rhodes-posts.json --build
 ```
 
 不要将真实网络地址、设备标识、证书私钥或代理日志写入仓库。完整参数与限制见
-[`ios-cve-proxy/README.md`](ios-cve-proxy/README.md)。
+[`ios-proxy-on-windows/README.md`](ios-proxy-on-windows/README.md)。
+
+### iOS 端（Linux 透明代理）
+
+适用于受控隔离局域网中、本人拥有的未修补测试 iPhone。与 Windows 实现不同，iPhone 无需
+填写手动代理或安装 CA；Linux 主机对指定单个手机 IPv4 做单向 ARP 回复，并用独立 nftables
+表把 TCP/443 重定向到透明监听器、拒绝 UDP/443 以促使回退 TCP。透明监听器按 ClientHello
+SNI 复用 `shared/go/iosproxy` 对目标域名终止 TLS 并改写，其他 TLS 原样透传。
+
+该模块随 Release 提供 `ios-proxy-on-linux.zip`（`linux/amd64` 预编译二进制、`start.sh`、
+模块 README，以及包根的 `post-builder.html` 等公共文档），也在源码仓库中提供。需要 root、
+`nft` 与隔离实验网络，且必须在实验 AP 关闭 IPv6（或确认目标域名无 AAAA）后使用；其它
+Linux 架构可从源码构建。与 Windows 端的直观差异如下：
+
+- **接入与权限**：Windows 通过 iPhone Wi-Fi 手动代理接入，代理本身无需管理员权限，也不改
+  ARP、路由、nftables 或 sysctl；Linux 采用透明重定向，需要 root，并临时改动 ARP、IPv4
+  sysctl、独立 nft 表及临时 iptables 规则。
+- **启动与清理**：Windows 使用 `start.py`（后台管理为 `run.ps1`/`stop.ps1`）；Linux 使用
+  `start.sh`，非 root 时自动 sudo，按 `Ctrl+C` 会停止代理并恢复网络，异常退出后用
+  `--cleanup` 恢复。
+- **网络条件**：Windows 只需 PC 与 iPhone 网络互通；Linux 必须位于同一二层 IPv4 网段，
+  且依赖关闭 IPv6 的隔离 AP/VLAN。
+
+在 Release 解压目录或仓库根目录运行（Release 已包含 `linux/amd64` 二进制；从源码运行且
+尚未构建时在命令末尾加 `--build`，需要 Go 1.22+）：
+
+```bash
+./ios-proxy-on-linux/start.sh \
+  --iface eth0 \
+  --phone-ip 198.51.100.23 \
+  --config rhodes-posts.json
+```
+
+将 `eth0` 替换为通向测试 iPhone 的网卡，`198.51.100.23`（RFC 5737 示例）替换为测试手机
+实际 IPv4。启动后 iPhone 直接连接实验 Wi-Fi 并打开游戏即可。按 `Ctrl+C` 即安全退出并
+恢复 ARP、iptables、nft 与 sysctl；若进程异常退出，运行
+`./ios-proxy-on-linux/start.sh --cleanup`。构建方式、参数、前置条件、清理流程与验证清单见
+[`ios-proxy-on-linux/README.md`](ios-proxy-on-linux/README.md)。
 
 ## 核心行为
 
@@ -241,7 +291,7 @@ python ios-cve-proxy\start.py --config rhodes-posts.json --build
 ## 构建、测试与发布
 
 ```powershell
-$modules = 'shared\go\postsrewrite','windows-proxy','android-proxy','ios-cve-proxy'
+$modules = 'shared\go\postsrewrite','shared\go\iosproxy','ios-proxy-on-linux','windows-proxy','android-proxy','ios-proxy-on-windows'
 foreach ($module in $modules) {
     Push-Location $module
     go test ./... -count=1
@@ -254,18 +304,21 @@ python scripts\check_public_tree.py
 ```
 
 GitHub Actions 在 push/PR 时执行公开树审计、Go 测试与构建检查、构建器校验、Android 编译
-与三端压缩包打包校验；推送 `v*` 标签或手动触发 Release 工作流时，构建并发布：
+与各端压缩包打包校验；推送 `v*` 标签或手动触发 Release 工作流时，构建并发布：
 
 - `windows-proxy.zip`（含 `windows-proxy.exe`、启动器、证书脚本与模块 README）
-- `ios-cve-proxy.zip`（含 `rhodes-ios-proxy.exe`、启动器、后台/防火墙脚本与模块 README）
+- `ios-cve-proxy.zip`（保留既有资产名，内含 `ios-proxy-on-windows/` 目录，包含
+  `rhodes-ios-proxy.exe`、启动器、后台/防火墙脚本与模块 README）
+- `ios-proxy-on-linux.zip`（含 `linux/amd64` 版 `rhodes-ios-proxy`、`start.sh` 与模块 README）
 - `android-proxy.zip`（含固定签名的 `android-app/RhodesProxy.apk` 与模块 README）
 - `SHA256SUMS`
 
-三个压缩包根目录均包含 `post-builder.html`、`docs/posts-config.md`、`LICENSE` 与
-`THIRD_PARTY_NOTICES.md`。Release 不单独发布 exe 或 APK，除校验和外只提供上述三个压缩包。
+四个压缩包根目录均包含 `post-builder.html`、`docs/posts-config.md`、`LICENSE` 与
+`THIRD_PARTY_NOTICES.md`。Release 不单独发布 exe 或 APK，除校验和外只提供上述四个压缩包。
 
-Windows 与 iOS 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构建，避免额外的 C 运行时
-依赖；发布压缩包按本仓库目录结构组织，可执行文件、APK 与启动器位于各自模块目录中。
+Windows、iOS 与 Linux 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构建，避免额外的 C
+运行时依赖；`ios-proxy-on-linux.zip` 内含 `linux/amd64` 静态二进制，其它架构可从源码构建。
+发布压缩包按本仓库目录结构组织，可执行文件、APK 与启动器位于各自模块目录中。
 
 固定签名 APK 需要维护者在 GitHub Secrets 配置
 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 与
@@ -277,8 +330,11 @@ Windows 与 iOS 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构建，避
 - 官方接口没有发布时间字段；显示顺序由每条配置的 `index` 与同索引插入顺序决定。
 - Android 方案仅支持已 Root 的 arm64 设备，依赖 hosts bind mount 与临时系统 CA；重启或
   关闭代理后需要重新开启。
-- `ios-cve-proxy` 仅支持低于 iOS/iPadOS `18.7.13` 与 `27.3.1` 的未修补设备；修复后的
-  系统不会受该实现影响，也不应尝试绕过。
+- `ios-proxy-on-windows` 与 `ios-proxy-on-linux` 仅支持低于 iOS/iPadOS `18.7.13` 与
+  `27.3.1` 的未修补设备；修复后的系统不会受该实现影响，也不应尝试绕过。
+- `ios-proxy-on-linux` 只处理 IPv4 ARP 与单个显式指定的手机地址，不实现 IPv6/NDP；
+  实验 AP 的 IPv6 未关闭或目标域名存在 AAAA 时不能视为覆盖完整。
+- `ios-proxy-on-linux` 的 Release 预编译包仅提供 `linux/amd64`；其它架构需从源码构建。
 - 预编译 Windows 二进制未做代码签名，可能出现 SmartScreen 提示。
 - 本项目不保证任何第三方服务持续可用；接口变化可能需要更新兼容逻辑。
 
@@ -289,10 +345,18 @@ Windows 与 iOS 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构建，避
 
 ## English Summary
 
-Rhodes WebView Local Rewrite Toolkit is an unofficial, local-only research toolkit for
+Rhodes WebView Local Rewrite Toolkit is an unofficial, local research toolkit for
 rewriting a webview feed on Windows, Android and unpatched iOS/iPadOS. It contains a
 shared Go rewrite core, per-install certificate generation, a single-file offline
-configuration builder and a Windows/Android/iOS proxy implementation.
+configuration builder and Windows/Android/iOS proxy implementations.
+
+The iOS research proxy has two implementations: a Windows manual HTTP-CONNECT proxy in
+`ios-proxy-on-windows/` and a Linux transparent ARP/nftables implementation in
+`ios-proxy-on-linux/`. The Linux module requires root on an isolated L2 network,
+temporarily modifies host networking, and is released as `ios-proxy-on-linux.zip` with a
+prebuilt `linux/amd64` binary, launcher, module docs and the shared offline configuration
+builder. The existing release asset name `ios-cve-proxy.zip` is retained, with
+`ios-proxy-on-windows/` inside the archive.
 
 The project has no affiliation with or authorization from Hypergryph or Yostar. Its
 use may violate applicable service agreements and platform rules; read the Chinese
@@ -307,11 +371,11 @@ configurations, logs and private keys. Every installation generates its own loca
 protect generated private keys, restrict network exposure and remove all certificates and
 proxy settings after testing. See `SECURITY.md` for details.
 
-Prebuilt release bundles cover Windows, iOS and Android: the platform executables or
-signed Android APK together with their helpers, module docs, the offline configuration
-builder and license files. Releases publish only the three ZIP bundles and
-`SHA256SUMS`; standalone executables and APKs are not attached. Go is required only when
-building from source.
+Prebuilt release bundles cover Windows, iOS, Linux (transparent iOS proxy) and Android:
+the platform executables or signed Android APK together with their helpers, module docs,
+the offline single-page configuration builder and license files. Releases publish only
+the four ZIP bundles and `SHA256SUMS`; standalone executables and APKs are not attached.
+Go is required only when building from source.
 
 Source code is licensed under MIT; see `THIRD_PARTY_NOTICES.md` for third-party notices
 and provenance details.
