@@ -39,7 +39,7 @@
 ## 启动
 
 Release 的 `ios-proxy-on-windows-amd64-<version>.zip`（`<version>` 为带小写 `v` 前缀的
-发布版本，例如 `v1.1.2`）内，`runtime/` 目录包含 `rhodes-ios-proxy.exe`、启动器、后台与
+发布版本，例如 `v1.1.3`）内，`runtime/` 目录包含 `rhodes-ios-proxy.exe`、启动器、后台与
 防火墙脚本、模块 README；压缩包根层另有 `post-builder.html`、`docs/posts-config.md`、
 `docs/troubleshooting.md` 与许可文件。解压后把 `rhodes-posts.json` 放在解压目录根层并运行：
 
@@ -121,16 +121,19 @@ pwsh -File runtime\stop.ps1
   发布包为 `ios-proxy-on-windows-amd64-<version>.zip`。
 - **Linux（透明模块）**：iPhone 不配置任何代理或 CA；Linux 须位于同一二层局域网（最好
   有线接入隔离 AP），以 root 运行（`start.sh` 在非 root 时自动 sudo），通过单向 ARP 回复 +
-  独立 nftables 表把所选目标的 TCP/443 重定向到本地透明监听器并拒绝 UDP/443。网卡
-  `--iface` 必填；`--phone-ip` 可传入一个或多个逗号分隔地址并跳过扫描，省略时会扫描接口
-  所在 IPv4 子网并要求在终端交互式多选（不会自动全选；自动扫描要求接口只有一个 IPv4
-  地址且掩码长度不小于 `/23`）。启动示例（发布包内为 `./runtime/start.sh`，源码仓库为
-  `./ios-proxy-on-linux/start.sh`）：`./runtime/start.sh --iface ...`（扫描后多选）或
-  `./runtime/start.sh --iface ... --phone-ip 198.51.100.23,198.51.100.24`
-  （显式目标，跳过扫描）。选中多台即全部透明接管，只应选择本人拥有或获授权的设备。按
-  `Ctrl+C` 安全恢复所有目标的网络状态；更适合受控隔离的 AP/实验网络，且要求关闭 AP 的
-  IPv6 或确认目标域名没有 AAAA。发布包为 `ios-proxy-on-linux-amd64-<version>.zip`
-  （`linux/amd64` 预编译二进制，`<version>` 同样带小写 `v` 前缀）。
+  独立 nftables 表把所选目标的 TCP/443 重定向到本地透明监听器并拒绝 UDP/443。不传
+  `--iface` 时会先列出可自动扫描的网卡（每张恰好一个 IPv4 且掩码在 `/23`～`/30`）并要求
+  终端多选；`--iface` 可显式传入一个或多个逗号分隔网卡以跳过选择。`--phone-ip` 可传入
+  一个或多个目标地址并跳过扫描；省略时会逐张扫描所选网卡子网、合并列出设备并要求终端
+  多选目标（不会自动全选）。多张网卡时不能使用 `--gateway`，`--addr` 只能绑定 `0.0.0.0`。
+  启动示例（发布包内为 `./runtime/start.sh`，源码仓库为
+  `./ios-proxy-on-linux/start.sh`）：`./runtime/start.sh`（依次多选网卡与目标）或
+  `./runtime/start.sh --iface eth0,wlan0 --phone-ip 198.51.100.23,203.0.113.23`
+  （显式网卡与目标，跳过交互）。选中多张网卡或多台设备即全部透明接管，只应选择本人拥有
+  或获授权的网卡与设备。按 `Ctrl+C` 安全恢复所有目标的网络状态；更适合受控隔离的
+  AP/实验网络，且要求关闭 AP 的 IPv6 或确认目标域名没有 AAAA。发布包为
+  `ios-proxy-on-linux-amd64-<version>.zip`（`linux/amd64` 预编译二进制，`<version>` 同样带
+  小写 `v` 前缀）。
 - 两者目标设备与适用范围相同：仅限本人拥有、低于 iOS/iPadOS `18.7.13` 与 `27.3.1`
   的未修补测试设备。
 

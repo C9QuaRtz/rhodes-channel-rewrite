@@ -32,17 +32,21 @@ CVE-2026-114015 advisory. They are dual-use security research code:
   process immediately after testing.
 - The Linux implementation requires root and temporarily changes ARP state,
   an independent nftables table, scoped iptables rules, and IPv4 sysctls for
-  explicitly specified or interactively selected targets. Passing
-  comma-separated `--phone-ip` values skips discovery; omitting it requires the
-  interface to have a single IPv4 address (mask length at least `/23`), scans that
-  subnet, and requires the operator to select one or more discovered devices in
-  the terminal. It never auto-selects all devices. Every selected device is
-  intercepted, so choose only devices you own or are authorized to test. Use it
+  explicitly specified or interactively selected interfaces and targets. Omitting
+  `--iface` lists auto-scannable Ethernet interfaces (each with a single IPv4
+  address and mask length `/23`–`/30`) and requires the operator to multi-select
+  interfaces in the terminal; comma-separated `--iface` values skip that prompt.
+  Passing comma-separated `--phone-ip` values skips discovery; omitting it scans
+  every selected interface subnet, merges discovered devices, and requires the
+  operator to multi-select targets. It never auto-selects all interfaces or
+  devices. With multiple interfaces, `--gateway` is unavailable and `--addr`
+  must bind `0.0.0.0`. Every selected interface and device is intercepted, so
+  choose only interfaces and devices you own or are authorized to test. Use it
   only on an isolated L2 network with IPv6 disabled, stop it with `Ctrl+C` (or run
   `--cleanup` via `runtime/start.sh` in a release bundle or
   `ios-proxy-on-linux/start.sh` from source after an abnormal exit), and verify that
-  the `ip rhodes_arp` nft table, sysctls, and ARP state for all selected targets are
-  restored.
+  the `ip rhodes_arp` nft table, global and per-interface sysctls, and ARP state for
+  all selected targets are restored.
 - Compiled release bundles for both implementations may be subject to
   platform abuse or acceptable-use review.
 
@@ -58,8 +62,9 @@ CVE-2026-114015 advisory. They are dual-use security research code:
   directory and the CA is installed only for the active proxy session.
 - On iOS (both implementations), the witness identity is generated in memory
   at startup. The Linux implementation stores only network rollback state
-  (interface, selected target and gateway IP/MAC addresses, sysctls, and
-  per-target scoped rule descriptions) in `/run/rhodes-arp-proxy/state.json`
+  (selected interfaces, selected targets and gateways with IP/MAC addresses,
+  sysctls, and per-interface/per-target scoped rule descriptions) in
+  `/run/rhodes-arp-proxy/state.json`
   with root-only permissions; it does not store TLS private keys there.
 
 Never share generated private keys, configuration files containing private

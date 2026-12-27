@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -154,6 +155,70 @@ func TestParseListenAddr(t *testing.T) {
 		if _, _, err := parseListenAddr(raw, ifaceIP); err == nil {
 			t.Fatalf("parseListenAddr(%q) should fail", raw)
 		}
+	}
+}
+
+func TestParseListenAddrForMultipleInterfaces(t *testing.T) {
+	ips := []netip.Addr{
+		netip.MustParseAddr("198.51.100.10"),
+		netip.MustParseAddr("203.0.113.10"),
+	}
+	host, port, err := parseListenAddrForInterfaces("0.0.0.0:8463", ips)
+	if err != nil || host != "0.0.0.0" || port != 8463 {
+		t.Fatalf("multi-interface wildcard listen = %q %d %v", host, port, err)
+	}
+	if _, _, err := parseListenAddrForInterfaces("198.51.100.10:8463", ips); err == nil {
+		t.Fatal("specific interface host must be rejected with multiple interfaces")
+	}
+	if _, _, err := parseListenAddrForInterfaces("0.0.0.0:8463", []netip.Addr{ips[0]}); err != nil {
+		t.Fatalf("single-interface wildcard listen rejected: %v", err)
+	}
+}
+
+func TestValidateDistinctTargetInterfaces(t *testing.T) {
+	eth := interfaceSelection{
+		iface: net.Interface{Name: "eth0", Index: 2},
+		ipv4: interfaceIPv4Address{
+			ip:     netip.MustParseAddr("198.51.100.10"),
+			prefix: netip.MustParsePrefix("198.51.100.0/24"),
+		},
+	}
+	wlan := interfaceSelection{
+		iface: net.Interface{Name: "wlan0", Index: 3},
+		ipv4: interfaceIPv4Address{
+			ip:     netip.MustParseAddr("203.0.113.10"),
+			prefix: netip.MustParsePrefix("203.0.113.0/24"),
+		},
+	}
+	valid := []resolvedInterfacePlan{
+		{
+			selection: eth,
+			targets:   []arpTarget{{IP: netip.MustParseAddr("198.51.100.23")}},
+		},
+		{
+			selection: wlan,
+			targets:   []arpTarget{{IP: netip.MustParseAddr("203.0.113.23")}},
+		},
+	}
+	if err := validateDistinctTargetInterfaces(valid); err != nil {
+		t.Fatalf("distinct targets rejected: %v", err)
+	}
+	duplicate := []resolvedInterfacePlan{
+		{
+			selection: eth,
+			targets:   []arpTarget{{IP: netip.MustParseAddr("198.51.100.23")}},
+		},
+		{
+			selection: wlan,
+			targets:   []arpTarget{{IP: netip.MustParseAddr("198.51.100.23")}},
+		},
+	}
+	err := validateDistinctTargetInterfaces(duplicate)
+	if err == nil {
+		t.Fatal("duplicate target across interfaces should be rejected")
+	}
+	if !strings.Contains(err.Error(), "eth0") || !strings.Contains(err.Error(), "wlan0") {
+		t.Fatalf("duplicate target error lacks interface context: %v", err)
 	}
 }
 

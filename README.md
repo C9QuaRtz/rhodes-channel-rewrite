@@ -41,11 +41,12 @@
 - **iOS 模块属于 MitM 研究代码，会改变网络入口。** Windows 实现作为 iPhone 手动 HTTP
   代理默认监听 `0.0.0.0:8463` 且没有客户端认证，同一网络中的设备可能借道；Linux 实现需要
   root，会临时修改所选目标设备的 ARP 映射、添加独立 nftables 表与按目标限定的 iptables
-  规则，并调整 IPv4 sysctl。省略 `--phone-ip` 时它会扫描接口 IPv4 子网并要求在终端手动
-  多选，不会自动全选；选中多台设备即对这些设备全部透明接管。请仅在本人拥有或获授权的
-  设备与受控隔离局域网中使用：Windows 端用防火墙限制来源并在测试后关闭手动代理；
-  Linux 端只选择自己的设备、关闭 AP 的 IPv6、按 `Ctrl+C` 安全退出，异常退出后用
-  `--cleanup` 恢复；切勿暴露到公网或公共 Wi-Fi。
+  规则，并调整 IPv4 sysctl。省略 `--iface` 时它会先列出可用网卡并要求在终端手动多选；
+  省略 `--phone-ip` 时再扫描所选网卡的 IPv4 子网并要求多选目标设备，均不会自动全选；
+  选中多张网卡或多台设备即对这些网卡/设备全部透明接管。请仅在本人拥有或获授权的设备与
+  受控隔离局域网中使用：Windows 端用防火墙限制来源并在测试后关闭手动代理；Linux 端只
+  选择自己的网卡与设备、关闭 AP 的 IPv6、按 `Ctrl+C` 安全退出，异常退出后用 `--cleanup`
+  恢复；切勿暴露到公网或公共 Wi-Fi。
   
 - **异常退出可能残留代理配置。** 系统 PAC（`AutoConfigURL`）、Wi-Fi 手动代理、hosts 挂载、
   临时证书，以及 Linux 的 `ip rhodes_arp` 表、iptables 规则与 sysctl/ARP 状态在崩溃、断电
@@ -86,9 +87,12 @@
 
 补充约束：
 
-- **Linux 自动扫描限制**：省略 `--phone-ip` 时，接口只能有一个 IPv4 地址且掩码长度不小于
-  `/23`，程序会扫描该子网并要求终端交互式多选；更大子网、多 IPv4 地址或非交互环境必须
-  显式传入 `--phone-ip`。
+- **Linux 网卡与自动扫描限制**：省略 `--iface` 时，程序先列出可自动扫描的以太网接口
+  （每个接口只有一个 IPv4 地址且掩码长度在 `/23`～`/30`）并要求终端交互式多选；省略
+  `--phone-ip` 时逐张扫描所选网卡对应子网并合并列出设备，再要求终端交互式多选目标。
+  更大子网、多 IPv4 地址或非交互环境必须显式传入 `--phone-ip`（可配合 `--iface`）。
+  多张网卡时 `--gateway` 不可用（按各网卡默认路由推断或逐张提示），`--addr` 只能绑定
+  `0.0.0.0`。
 - **Root 方案**：KernelSU 与 Magisk 均在支持范围内，但不同 ROM、Android 版本和安全补丁可能
   影响 Root、bind mount 与系统 CA 行为，本项目不声明特定的 Root 框架最低版本。
 - **Python 与 Go**：Release 用户通常不需要安装 Go；Windows 本地代理与 iOS Windows 手动代理
@@ -97,7 +101,7 @@
 ## 快速开始
 
 Release 压缩包按 `<组件>-<架构>-<version>.zip` 命名，其中 `<version>` 为带小写 `v` 前缀的
-发布版本（例如 `v1.1.2`），当前提供：
+发布版本（例如 `v1.1.3`），当前提供：
 
 - `windows-proxy-amd64-<version>.zip`
 - `ios-proxy-on-windows-amd64-<version>.zip`
@@ -270,8 +274,9 @@ python ios-proxy-on-windows\start.py --build
 设备无需填写手动代理或安装 CA；Linux 主机对显式传入或扫描后手动多选的每个目标 IPv4 做
 单向 ARP 回复，并用独立 nftables 表把目标设备的 TCP/443 重定向到透明监听器、拒绝
 UDP/443 以促使回退 TCP。透明监听器按 ClientHello SNI 复用 `shared/go/iosproxy` 对目标
-域名终止 TLS 并改写，其他 TLS 原样透传。省略 `--phone-ip` 时扫描接口所在 IPv4 子网并
-要求交互式多选，不会自动全选或默认接管整个子网。
+域名终止 TLS 并改写，其他 TLS 原样透传。不传任何参数时会先要求多选网卡，再逐张扫描
+所选网卡的 IPv4 子网并合并列出设备，要求交互式多选目标；两处都不会自动全选，也不会
+默认接管整个子网。
 
 该模块随 Release 提供 `ios-proxy-on-linux-amd64-<version>.zip`（`runtime/` 内含
 `linux/amd64` 预编译二进制、`start.sh` 与模块 README，包根另有 `post-builder.html` 等
@@ -282,10 +287,11 @@ IPv6（或确认目标域名无 AAAA）后使用；其它 Linux 架构可从源�
 - **接入与权限**：Windows 通过 iPhone Wi-Fi 手动代理接入，代理本身无需管理员权限，也不改
   ARP、路由、nftables 或 sysctl；Linux 采用透明重定向，需要 root，并临时改动 ARP、IPv4
   sysctl、独立 nft 表及临时 iptables 规则。
-- **目标选择与风险**：`--phone-ip` 可显式传入一个或多个逗号分隔的目标 IPv4 并跳过扫描；
-  省略时扫描接口所在 IPv4 子网并交互式多选（要求接口只有一个 IPv4 地址且掩码长度不小于
-  `/23`），不会自动全选。选中多台设备即对其全部透明接管，只应选择本人拥有或获授权的
-  设备。
+- **网卡与目标选择及风险**：`--iface` 可显式传入一张或多张网卡（逗号/空白分隔）并跳过
+  网卡选择；省略时列出可自动扫描的接口（每张只有一个 IPv4 地址且掩码在 `/23`～`/30`）
+  并要求交互式多选。`--phone-ip` 可显式传入一个或多个目标 IPv4 并跳过扫描；省略时逐张
+  扫描所选网卡的 IPv4 子网、合并列出设备并要求交互式多选。选中多张网卡或多台设备即对
+  其全部透明接管，只应选择本人拥有或获授权的网卡与设备；同一目标 IP 不能分配给多张网卡。
 - **启动与清理**：Windows 使用 `start.py`（后台管理为 `run.ps1`/`stop.ps1`）；Linux 使用
   `start.sh`，非 root 时自动 sudo，按 `Ctrl+C` 会停止代理并恢复网络，异常退出后用
   `--cleanup` 恢复。
@@ -297,21 +303,25 @@ IPv6（或确认目标域名无 AAAA）后使用；其它 Linux 架构可从源�
 末尾加 `--build`，需要 Go 1.22+）：
 
 ```bash
-# 省略 --phone-ip：扫描接口 IPv4 子网并交互式多选
-./runtime/start.sh \
-  --iface eth0
+# 不传任何参数：先多选网卡，再扫描并多选目标设备
+./runtime/start.sh
 
-# 显式指定一台或多台（逗号分隔），跳过扫描与交互
+# 跳过网卡选择：扫描 eth0 与 wlan0 并合并列出设备供多选
+./runtime/start.sh --iface eth0,wlan0
+
+# 显式指定一张或多张网卡与一台或多台目标，跳过全部交互
 ./runtime/start.sh \
-  --iface eth0 \
-  --phone-ip 198.51.100.23,198.51.100.24
+  --iface eth0,wlan0 \
+  --phone-ip 198.51.100.23,203.0.113.23
 ```
 
-将 `eth0` 替换为通向测试设备的网卡，`198.51.100.23`、`198.51.100.24`（RFC 5737 示例）
-替换为实际目标 IPv4。省略 `--phone-ip` 时会列出扫描到的 IP/MAC 并要求输入编号（如 `1`、
-`1,3` 或 `1-3`），留空或输入 `q` 会取消；非交互环境必须显式传 `--phone-ip`。启动后测试
-设备直接连接实验 Wi-Fi 并打开游戏即可。按 `Ctrl+C` 即安全退出并恢复所有目标的 ARP、
-iptables、nft 与 sysctl；若进程异常退出，运行
+将 `eth0`、`wlan0` 替换为通向测试设备的网卡，`198.51.100.23`、`203.0.113.23`（RFC 5737
+示例）替换为实际目标 IPv4。交互流程会先要求输入网卡编号，再要求输入设备编号（均支持
+`1,3`、`1-3` 或空格分隔，留空/`q`/`quit` 取消），不会自动全选。非交互环境必须同时显式
+传 `--iface` 与 `--phone-ip`；多张网卡时 `--gateway` 不可用、`--addr` 只能绑定
+`0.0.0.0`，缺少默认网关时需按网卡逐张输入网关。启动后测试设备直接连接实验 Wi-Fi 并打开
+游戏即可。按 `Ctrl+C` 即安全退出并恢复所有已选网卡与目标的 ARP、iptables、nft 与 sysctl；
+若进程异常退出，运行
 `./runtime/start.sh --cleanup`。构建方式、参数、前置条件、清理流程与验证清单见
 [`ios-proxy-on-linux/README.md`](ios-proxy-on-linux/README.md)。
 
@@ -378,10 +388,11 @@ Windows、iOS 与 Linux 的 Go 可执行文件在 CI 中以 `CGO_ENABLED=0` 构�
   关闭代理后需要重新开启。
 - `ios-proxy-on-windows` 与 `ios-proxy-on-linux` 仅支持低于 iOS/iPadOS `18.7.13` 与
   `27.3.1` 的未修补设备；修复后的系统不会受该实现影响，也不应尝试绕过。
-- `ios-proxy-on-linux` 只处理所选目标的 IPv4 ARP、TCP/443 与 UDP/443，不自动全选或默认
-  接管整个子网；自动扫描仅支持接口只有一个 IPv4 地址且掩码长度不小于 `/23`，可能漏掉
-  未进入 ARP 表的设备，非交互环境必须显式传入 `--phone-ip`。它不实现 IPv6/NDP；实验 AP
-  的 IPv6 未关闭或目标域名存在 AAAA 时不能视为覆盖完整。
+- `ios-proxy-on-linux` 只处理所选网卡与目标的 IPv4 ARP、TCP/443 与 UDP/443，不自动全选
+  或默认接管整个子网；自动扫描对每张所选网卡要求只有一个 IPv4 地址且掩码长度在
+  `/23`～`/30`，可能漏掉未进入 ARP 表的设备；非交互环境必须同时显式传入 `--iface` 与
+  `--phone-ip`，多网卡时 `--gateway` 不可用且 `--addr` 只能绑定 `0.0.0.0`。它不实现
+  IPv6/NDP；实验 AP 的 IPv6 未关闭或目标域名存在 AAAA 时不能视为覆盖完整。
 - `ios-proxy-on-linux` 的 Release 预编译包仅提供 `linux/amd64`；其它架构需从源码构建。
 - 预编译 Windows 二进制未做代码签名，可能出现 SmartScreen 提示。
 - 本项目不保证任何第三方服务持续可用；接口变化可能需要更新兼容逻辑。
@@ -415,11 +426,15 @@ The iOS research proxy has two implementations: a Windows manual HTTP-CONNECT pr
 `ios-proxy-on-linux/`. The Linux module requires root on an isolated L2 network,
 temporarily modifies host networking for explicitly listed or interactively selected
 targets, and is released as `ios-proxy-on-linux-amd64-<version>.zip` (with `<version>` such
-as `v1.1.2`) with a prebuilt `linux/amd64` binary, launcher, and module docs under
+as `v1.1.3`) with a prebuilt `linux/amd64` binary, launcher, and module docs under
 `runtime/`, plus the shared offline configuration builder at the archive root. Passing
-comma-separated `--phone-ip` values skips discovery; omitting it requires the interface
-to have a single IPv4 address (mask length at least `/23`), scans that subnet, and
-requires an interactive multi-select in the terminal. It never auto-selects all devices.
+comma-separated `--iface` values skips the interface prompt; omitting it lists
+auto-scannable Ethernet interfaces (each with a single IPv4 address and prefix length
+`/23`–`/30`) for interactive multi-select. Passing comma-separated `--phone-ip` values
+skips discovery; omitting it scans each selected interface's subnet, merges the discovered
+devices, and requires an interactive multi-select in the terminal. It never auto-selects
+all interfaces or devices. With multiple interfaces, `--gateway` is unavailable and
+`--addr` must bind `0.0.0.0`.
 The Windows iOS proxy bundle is released as `ios-proxy-on-windows-amd64-<version>.zip`,
 with runtime files under `runtime/`.
 

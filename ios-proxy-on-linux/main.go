@@ -18,7 +18,7 @@ func logf(format string, args ...any) {
 }
 
 type transparentOptions struct {
-	Interface  string
+	Interfaces string
 	PhoneIPs   string
 	GatewayIP  string
 	ListenAddr string
@@ -28,10 +28,10 @@ type transparentOptions struct {
 }
 
 func main() {
-	ifaceFlag := flag.String("iface", "", "network interface toward the test devices (required)")
-	phoneIPFlag := flag.String("phone-ip", "", "optional comma-separated target IPv4 addresses; if omitted, scan the LAN and prompt for multi-select")
-	gatewayIPFlag := flag.String("gateway", "", "gateway IPv4 (default: inferred from the default route)")
-	listenAddr := flag.String("addr", "0.0.0.0:8463", "transparent listener address")
+	ifaceFlag := flag.String("iface", "", "comma-separated network interfaces toward the test devices; if omitted, list interfaces and prompt for multi-select")
+	phoneIPFlag := flag.String("phone-ip", "", "optional comma-separated target IPv4 addresses; if omitted, scan the selected interfaces and prompt for multi-select")
+	gatewayIPFlag := flag.String("gateway", "", "gateway IPv4 for a single selected interface (default: inferred per interface)")
+	listenAddr := flag.String("addr", "0.0.0.0:8463", "transparent listener address; use 0.0.0.0:port with multiple interfaces")
 	configPath := flag.String("config", "rhodes-posts.json", "rhodes-posts.json path (required)")
 	validateConfig := flag.String("validate-config", "", "validate a rhodes-posts config JSON and exit")
 	targetsFlag := flag.String("targets", postsrewrite.DefaultTargetHost, "comma-separated SNI targets to intercept; other SNI values are passed through")
@@ -62,7 +62,7 @@ func main() {
 	}
 
 	opts := transparentOptions{
-		Interface:  strings.TrimSpace(*ifaceFlag),
+		Interfaces: strings.TrimSpace(*ifaceFlag),
 		PhoneIPs:   strings.TrimSpace(*phoneIPFlag),
 		GatewayIP:  strings.TrimSpace(*gatewayIPFlag),
 		ListenAddr: strings.TrimSpace(*listenAddr),

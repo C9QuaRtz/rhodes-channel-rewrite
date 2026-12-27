@@ -252,31 +252,64 @@ func TestReadInterfaceARPEntries(t *testing.T) {
 	}
 }
 
-func TestParseStateARPTargets(t *testing.T) {
-	state := transparentState{
+func TestParseInterfaceARPTargets(t *testing.T) {
+	link := transparentInterfaceState{
+		Interface: "eth9",
 		Targets: []transparentTarget{
 			{IP: "198.51.100.23", MAC: "02:00:00:00:00:02"},
 			{IP: "198.51.100.24", MAC: "02:00:00:00:00:04"},
 		},
 	}
-	targets, err := parseStateARPTargets(state)
+	targets, err := parseInterfaceARPTargets(link)
 	if err != nil {
-		t.Fatalf("parseStateARPTargets: %v", err)
+		t.Fatalf("parseInterfaceARPTargets: %v", err)
 	}
 	if len(targets) != 2 || targets[0].MAC.String() != "02:00:00:00:00:02" ||
 		targets[1].IP.String() != "198.51.100.24" {
 		t.Fatalf("targets = %+v", targets)
 	}
-	legacy := transparentState{PhoneIP: "198.51.100.23", PhoneMAC: "02:00:00:00:00:02"}
-	legacyTargets, err := parseStateARPTargets(legacy)
+	legacyV1 := transparentState{
+		Version:  legacyTransparentStateVersion,
+		PhoneIP:  "198.51.100.23",
+		PhoneMAC: "02:00:00:00:00:02",
+	}
+	links := stateInterfaceStates(legacyV1)
+	if len(links) != 1 || len(links[0].Targets) != 1 || links[0].Targets[0].IP != "198.51.100.23" {
+		t.Fatalf("legacy v1 links = %+v", links)
+	}
+	legacyTargets, err := parseInterfaceARPTargets(links[0])
 	if err != nil || len(legacyTargets) != 1 {
 		t.Fatalf("legacy targets = %+v, %v", legacyTargets, err)
 	}
-	if _, err := parseStateARPTargets(transparentState{}); err == nil {
+	legacyV2 := transparentState{
+		Version:   legacyMultiTargetStateVersion,
+		Interface: "eth9",
+		Targets:   link.Targets,
+	}
+	v2Links := stateInterfaceStates(legacyV2)
+	if len(v2Links) != 1 || v2Links[0].Interface != "eth9" || len(v2Links[0].Targets) != 2 {
+		t.Fatalf("legacy v2 links = %+v", v2Links)
+	}
+	if _, err := parseInterfaceARPTargets(transparentInterfaceState{}); err == nil {
 		t.Fatal("state without targets should fail")
 	}
-	if _, err := parseStateARPTargets(transparentState{Targets: []transparentTarget{{IP: "198.51.100.23"}}}); err == nil {
+	if _, err := parseInterfaceARPTargets(transparentInterfaceState{
+		Targets: []transparentTarget{{IP: "198.51.100.23"}},
+	}); err == nil {
 		t.Fatal("target without MAC should fail")
+	}
+}
+
+func TestRestoreARPMappingSkipsInactiveInterfaces(t *testing.T) {
+	state := transparentState{
+		Version: transparentStateVersion,
+		Interfaces: []transparentInterfaceState{
+			{Interface: "eth0", ARPActive: false},
+			{Interface: "eth1", ARPActive: false},
+		},
+	}
+	if err := restoreARPMapping(state); err != nil {
+		t.Fatalf("inactive interfaces should be skipped: %v", err)
 	}
 }
 

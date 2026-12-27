@@ -193,53 +193,61 @@ func TestParseSelectionList(t *testing.T) {
 	}
 }
 
-func TestPromptSelectTargets(t *testing.T) {
-	devices := []arpTarget{
-		{IP: netip.MustParseAddr("198.51.100.23"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x02}},
-		{IP: netip.MustParseAddr("198.51.100.24"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x04}},
-		{IP: netip.MustParseAddr("198.51.100.25"), MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x05}},
+func TestPromptSelectScannedDevices(t *testing.T) {
+	devices := []scannedDevice{
+		{
+			interfaceName: "eth0",
+			target: arpTarget{
+				IP:  netip.MustParseAddr("198.51.100.23"),
+				MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x02},
+			},
+		},
+		{
+			interfaceName: "wlan0",
+			target: arpTarget{
+				IP:  netip.MustParseAddr("203.0.113.23"),
+				MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x03},
+			},
+		},
+		{
+			interfaceName: "wlan0",
+			target: arpTarget{
+				IP:  netip.MustParseAddr("203.0.113.24"),
+				MAC: net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x04},
+			},
+		},
 	}
-
 	var out bytes.Buffer
-	got, err := promptSelectTargets(devices, strings.NewReader("3,1\n"), &out)
+	got, err := promptSelectScannedDevices(devices, bufioReaderForTest("3,1\n"), &out)
 	if err != nil {
-		t.Fatalf("multi-select: %v", err)
+		t.Fatalf("promptSelectScannedDevices: %v", err)
 	}
-	if len(got) != 2 || got[0].String() != "198.51.100.23" || got[1].String() != "198.51.100.25" {
-		t.Fatalf("selected = %v", got)
+	if len(got) != 2 || got[0].interfaceName != "wlan0" ||
+		got[0].target.IP.String() != "203.0.113.24" || got[1].interfaceName != "eth0" {
+		t.Fatalf("selected = %+v", got)
 	}
-	if !strings.Contains(out.String(), "不会自动全选") || !strings.Contains(out.String(), "198.51.100.24") {
-		t.Fatalf("prompt output missing guidance: %s", out.String())
+	for _, wanted := range []string{"eth0", "wlan0", "198.51.100.23", "203.0.113.23", "不会自动全选"} {
+		if !strings.Contains(out.String(), wanted) {
+			t.Fatalf("prompt output missing %q\n%s", wanted, out.String())
+		}
 	}
 
 	out.Reset()
-	got, err = promptSelectTargets(devices, strings.NewReader("9\na\n2\n"), &out)
-	if err != nil {
-		t.Fatalf("retry selection: %v", err)
+	got, err = promptSelectScannedDevices(devices, bufioReaderForTest("9\n2\n"), &out)
+	if err != nil || len(got) != 1 || got[0].target.IP.String() != "203.0.113.23" {
+		t.Fatalf("retry selection = %+v, %v", got, err)
 	}
-	if len(got) != 1 || got[0].String() != "198.51.100.24" {
-		t.Fatalf("retry selected = %v", got)
-	}
-	if strings.Count(out.String(), "选择无效") != 2 {
+	if strings.Count(out.String(), "选择无效") != 1 {
 		t.Fatalf("retry output = %s", out.String())
 	}
 
-	out.Reset()
-	got, err = promptSelectTargets(devices, strings.NewReader("1-2"), &out)
-	if err != nil {
-		t.Fatalf("range selection at EOF: %v", err)
-	}
-	if len(got) != 2 || got[0].String() != "198.51.100.23" || got[1].String() != "198.51.100.24" {
-		t.Fatalf("range selected = %v", got)
-	}
-
 	for _, input := range []string{"q\n", "quit\n", "", "\n"} {
-		if _, err := promptSelectTargets(devices, strings.NewReader(input), &bytes.Buffer{}); err == nil {
-			t.Fatalf("input %q should cancel without selection", input)
+		if _, err := promptSelectScannedDevices(devices, bufioReaderForTest(input), &bytes.Buffer{}); err == nil {
+			t.Fatalf("input %q should cancel target selection", input)
 		}
 	}
-	if _, err := promptSelectTargets(nil, strings.NewReader("1\n"), &bytes.Buffer{}); err == nil {
-		t.Fatal("empty device list should fail")
+	if _, err := promptSelectScannedDevices(nil, bufioReaderForTest("1\n"), &bytes.Buffer{}); err == nil {
+		t.Fatal("empty scanned device list should fail")
 	}
 }
 

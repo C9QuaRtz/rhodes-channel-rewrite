@@ -202,24 +202,41 @@ func (s *arpSpoofer) Stop() {
 }
 
 func restoreARPMapping(st transparentState) error {
-	if st.Interface == "" || st.InterfaceMAC == "" || st.GatewayMAC == "" || st.GatewayIP == "" {
+	var errs []error
+	for _, link := range stateInterfaceStates(st) {
+		if !link.ARPActive {
+			continue
+		}
+		if err := restoreInterfaceARPMapping(link); err != nil {
+			label := link.Interface
+			if label == "" {
+				label = "<unknown>"
+			}
+			errs = append(errs, fmt.Errorf("interface %s: %w", label, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func restoreInterfaceARPMapping(link transparentInterfaceState) error {
+	if link.Interface == "" || link.InterfaceMAC == "" || link.GatewayMAC == "" || link.GatewayIP == "" {
 		return errors.New("state is missing ARP fields")
 	}
-	targets, err := parseStateARPTargets(st)
+	targets, err := parseInterfaceARPTargets(link)
 	if err != nil {
 		return err
 	}
-	ifaceMAC, err := net.ParseMAC(st.InterfaceMAC)
+	ifaceMAC, err := net.ParseMAC(link.InterfaceMAC)
 	if err != nil {
 		return fmt.Errorf("parse interface MAC: %w", err)
 	}
-	gatewayMAC, err := net.ParseMAC(st.GatewayMAC)
+	gatewayMAC, err := net.ParseMAC(link.GatewayMAC)
 	if err != nil {
 		return fmt.Errorf("parse gateway MAC: %w", err)
 	}
-	gatewayIP, err := parseIPv4Strict(st.GatewayIP)
+	gatewayIP, err := parseIPv4Strict(link.GatewayIP)
 	if err != nil {
-		return fmt.Errorf("parse gateway IP %q", st.GatewayIP)
+		return fmt.Errorf("parse gateway IP %q", link.GatewayIP)
 	}
 	if err := validateSpoofTargets(ifaceMAC, gatewayMAC, gatewayIP, targets); err != nil {
 		return err
@@ -228,9 +245,9 @@ func restoreARPMapping(st transparentState) error {
 	if err != nil {
 		return err
 	}
-	iface, err := net.InterfaceByName(st.Interface)
+	iface, err := net.InterfaceByName(link.Interface)
 	if err != nil {
-		return fmt.Errorf("lookup interface %q: %w", st.Interface, err)
+		return fmt.Errorf("lookup interface %q: %w", link.Interface, err)
 	}
 	fd, err := openARPSocket(iface.Index)
 	if err != nil {
@@ -386,13 +403,12 @@ func validateSpoofTargets(ifaceMAC, gatewayMAC net.HardwareAddr, gatewayIP netip
 	return nil
 }
 
-func parseStateARPTargets(st transparentState) ([]arpTarget, error) {
-	rawTargets := stateTargets(st)
-	if len(rawTargets) == 0 {
+func parseInterfaceARPTargets(link transparentInterfaceState) ([]arpTarget, error) {
+	if len(link.Targets) == 0 {
 		return nil, errors.New("state has no target devices")
 	}
-	targets := make([]arpTarget, 0, len(rawTargets))
-	for _, raw := range rawTargets {
+	targets := make([]arpTarget, 0, len(link.Targets))
+	for _, raw := range link.Targets {
 		ip, err := parseIPv4Strict(raw.IP)
 		if err != nil {
 			return nil, fmt.Errorf("parse target IP %q: %w", raw.IP, err)

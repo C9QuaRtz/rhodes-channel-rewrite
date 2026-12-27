@@ -54,6 +54,61 @@ func TestBuildNFTRulesEmptyTargetsFailsClosed(t *testing.T) {
 	}
 }
 
+func TestBuildNFTRulesForMultipleInterfaces(t *testing.T) {
+	rules := buildNFTRulesForInterfaces([]interfaceRuleTargets{
+		{iface: "eth0", targets: []string{"198.51.100.24", "198.51.100.23", "198.51.100.23"}},
+		{iface: "wlan0", targets: []string{"203.0.113.23"}},
+	}, 8463)
+	for _, wanted := range []string{
+		"table ip rhodes_arp {",
+		`iifname "eth0" ip saddr { 198.51.100.23, 198.51.100.24 } tcp dport 443 redirect to :8463`,
+		`iifname "eth0" ip saddr { 198.51.100.23, 198.51.100.24 } udp dport 443 reject`,
+		`iifname "eth0" tcp dport 8463 ip saddr != { 198.51.100.23, 198.51.100.24 } drop`,
+		`iifname "wlan0" ip saddr 203.0.113.23 tcp dport 443 redirect to :8463`,
+		`iifname "wlan0" ip saddr 203.0.113.23 udp dport 443 reject`,
+		`iifname "wlan0" tcp dport 8463 ip saddr != 203.0.113.23 drop`,
+	} {
+		if !strings.Contains(rules, wanted) {
+			t.Fatalf("rules missing %q\n%s", wanted, rules)
+		}
+	}
+	if strings.Count(rules, "table ip rhodes_arp {") != 1 {
+		t.Fatalf("expected exactly one nft table:\n%s", rules)
+	}
+	for _, forbidden := range []string{
+		`iifname "eth0" ip saddr 203.0.113.23`,
+		`iifname "wlan0" ip saddr 198.51.100.23`,
+		`198.51.100.23, 198.51.100.24, 203.0.113.23`,
+		"flush ruleset",
+		"0.0.0.0/0",
+		"masquerade",
+	} {
+		if strings.Contains(rules, forbidden) {
+			t.Fatalf("rules unexpectedly contain %q\n%s", forbidden, rules)
+		}
+	}
+}
+
+func TestBuildNFTRulesForInterfacesSkipsInvalidEntries(t *testing.T) {
+	rules := buildNFTRulesForInterfaces([]interfaceRuleTargets{
+		{iface: "bad iface", targets: []string{"198.51.100.23"}},
+		{iface: "eth0", targets: []string{"not-an-ip"}},
+		{iface: "eth1", targets: []string{"203.0.113.23"}},
+	}, 8463)
+	if strings.Contains(rules, "eth0") || strings.Contains(rules, "bad iface") {
+		t.Fatalf("invalid interface rules leaked into output:\n%s", rules)
+	}
+	if !strings.Contains(rules, `iifname "eth1" ip saddr 203.0.113.23 tcp dport 443 redirect to :8463`) {
+		t.Fatalf("valid interface rule missing:\n%s", rules)
+	}
+	empty := buildNFTRulesForInterfaces([]interfaceRuleTargets{
+		{iface: "eth0", targets: []string{"not-an-ip"}},
+	}, 8463)
+	if empty != "table ip rhodes_arp {}\n" {
+		t.Fatalf("invalid entries should fail closed, got %q", empty)
+	}
+}
+
 func TestBuildFirewallRules(t *testing.T) {
 	input, forward := buildFirewallRules("eth0", []string{"198.51.100.23"}, 8463)
 	if len(input) != 1 || len(forward) != 1 {
@@ -211,14 +266,58 @@ func TestApplyFirewallRulesScoped(t *testing.T) {
 	}
 }
 
-func TestRestoreSysctls(t *testing.T) {
+func TestApplySysctlsMultiInterface(t *testing.T) {
 	oldRoot := procSysRoot
 	procSysRoot = t.TempDir()
 	defer func() { procSysRoot = oldRoot }()
 	files := map[string]string{
-		sysctlIPForwardPath():                "1",
-		sysctlAllSendRedirectsPath():         "0",
-		sysctlIfaceSendRedirectsPath("eth9"): "0",
+		sysctlIPForwardPath():                 "0",
+		sysctlAllSendRedirectsPath():          "1",
+		sysctlIfaceSendRedirectsPath("eth9"):  "1",
+		sysctlIfaceSendRedirectsPath("wlan0"): "1",
+	}
+	for path, value := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan := &transparentPlan{
+		interfaces: []transparentInterfacePlan{
+			{ifaceName: "eth9"},
+			{ifaceName: "wlan0"},
+		},
+	}
+	if err := applySysctls(plan); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		sysctlIPForwardPath():                 "1",
+		sysctlAllSendRedirectsPath():          "0",
+		sysctlIfaceSendRedirectsPath("eth9"):  "0",
+		sysctlIfaceSendRedirectsPath("wlan0"): "0",
+	} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(string(data)); got != want {
+			t.Fatalf("%s = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestRestoreSysctlsMultiInterface(t *testing.T) {
+	oldRoot := procSysRoot
+	procSysRoot = t.TempDir()
+	defer func() { procSysRoot = oldRoot }()
+	files := map[string]string{
+		sysctlIPForwardPath():                 "1",
+		sysctlAllSendRedirectsPath():          "0",
+		sysctlIfaceSendRedirectsPath("eth9"):  "0",
+		sysctlIfaceSendRedirectsPath("wlan0"): "1",
 	}
 	for path, value := range files {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -229,18 +328,22 @@ func TestRestoreSysctls(t *testing.T) {
 		}
 	}
 	state := transparentState{
-		Interface:             "eth9",
-		OldIPForward:          "0",
-		OldAllSendRedirects:   "1",
-		OldIfaceSendRedirects: "1",
+		Version: transparentStateVersion,
+		Interfaces: []transparentInterfaceState{
+			{Interface: "eth9", OldIfaceSendRedirects: "1"},
+			{Interface: "wlan0", OldIfaceSendRedirects: "0"},
+		},
+		OldIPForward:        "0",
+		OldAllSendRedirects: "1",
 	}
 	if err := restoreSysctls(state); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
-		sysctlIPForwardPath():                "0",
-		sysctlAllSendRedirectsPath():         "1",
-		sysctlIfaceSendRedirectsPath("eth9"): "1",
+		sysctlIPForwardPath():                 "0",
+		sysctlAllSendRedirectsPath():          "1",
+		sysctlIfaceSendRedirectsPath("eth9"):  "1",
+		sysctlIfaceSendRedirectsPath("wlan0"): "0",
 	} {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -249,5 +352,23 @@ func TestRestoreSysctls(t *testing.T) {
 		if got := strings.TrimSpace(string(data)); got != want {
 			t.Fatalf("%s = %q, want %q", path, got, want)
 		}
+	}
+
+	legacy := transparentState{
+		Interface:             "eth9",
+		OldIfaceSendRedirects: "1",
+	}
+	writeSysctlFixture(t, map[string]string{
+		sysctlIfaceSendRedirectsPath("eth9"): "0",
+	})
+	if err := restoreSysctls(legacy); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(sysctlIfaceSendRedirectsPath("eth9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(data)); got != "1" {
+		t.Fatalf("legacy eth9 send_redirects = %q, want 1", got)
 	}
 }

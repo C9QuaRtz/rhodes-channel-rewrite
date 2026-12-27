@@ -24,6 +24,11 @@ type firewallRule struct {
 	Match []string `json:"match"`
 }
 
+type interfaceRuleTargets struct {
+	iface   string
+	targets []string
+}
+
 var (
 	procSysRoot = "/proc/sys"
 	procNetRoot = "/proc/net"
@@ -73,27 +78,57 @@ func nftAddrSet(targets []string) string {
 	return "{ " + strings.Join(targets, ", ") + " }"
 }
 
-func buildNFTRules(iface string, targetIPs []string, listenPort int) string {
-	targets := sanitizeTargetIPs(targetIPs)
-	if !safeInterfaceName(iface) || len(targets) == 0 {
+func normalizeInterfaceRuleTargets(interfaces []interfaceRuleTargets) []interfaceRuleTargets {
+	normalized := make([]interfaceRuleTargets, 0, len(interfaces))
+	for _, item := range interfaces {
+		if !safeInterfaceName(item.iface) {
+			continue
+		}
+		targets := sanitizeTargetIPs(item.targets)
+		if len(targets) == 0 {
+			continue
+		}
+		normalized = append(normalized, interfaceRuleTargets{
+			iface:   item.iface,
+			targets: targets,
+		})
+	}
+	return normalized
+}
+
+func buildNFTRulesForInterfaces(interfaces []interfaceRuleTargets, listenPort int) string {
+	normalized := normalizeInterfaceRuleTargets(interfaces)
+	if len(normalized) == 0 {
 		return fmt.Sprintf("table ip %s {}\n", nftTableName)
 	}
-	addrSet := nftAddrSet(targets)
+	var prerouting, forward, input strings.Builder
+	for _, item := range normalized {
+		addrSet := nftAddrSet(item.targets)
+		fmt.Fprintf(&prerouting, "\t\tiifname %q ip saddr %s tcp dport 443 redirect to :%d\n",
+			item.iface, addrSet, listenPort)
+		fmt.Fprintf(&forward, "\t\tiifname %q ip saddr %s udp dport 443 reject\n",
+			item.iface, addrSet)
+		fmt.Fprintf(&input, "\t\tiifname %q tcp dport %d ip saddr != %s drop\n",
+			item.iface, listenPort, addrSet)
+	}
 	return fmt.Sprintf(`table ip %s {
 	chain prerouting {
 		type nat hook prerouting priority dstnat; policy accept;
-		iifname "%s" ip saddr %s tcp dport 443 redirect to :%d
-	}
+%s	}
 	chain forward {
 		type filter hook forward priority filter; policy accept;
-		iifname "%s" ip saddr %s udp dport 443 reject
-	}
+%s	}
 	chain input {
 		type filter hook input priority filter; policy accept;
-		iifname "%s" tcp dport %d ip saddr != %s drop
-	}
+%s	}
 }
-`, nftTableName, iface, addrSet, listenPort, iface, addrSet, iface, listenPort, addrSet)
+`, nftTableName, prerouting.String(), forward.String(), input.String())
+}
+
+func buildNFTRules(iface string, targetIPs []string, listenPort int) string {
+	return buildNFTRulesForInterfaces([]interfaceRuleTargets{
+		{iface: iface, targets: targetIPs},
+	}, listenPort)
 }
 
 func validateNFTRules(rules string) error {
@@ -321,11 +356,21 @@ func writeSysctl(path, value string) error {
 }
 
 func applySysctls(plan *transparentPlan) error {
-	return errors.Join(
+	errs := []error{
 		writeSysctl(sysctlIPForwardPath(), "1"),
 		writeSysctl(sysctlAllSendRedirectsPath(), "0"),
-		writeSysctl(sysctlIfaceSendRedirectsPath(plan.ifaceName), "0"),
-	)
+	}
+	seen := make(map[string]struct{}, len(plan.interfaces))
+	for _, ifacePlan := range plan.interfaces {
+		if _, ok := seen[ifacePlan.ifaceName]; ok {
+			continue
+		}
+		seen[ifacePlan.ifaceName] = struct{}{}
+		if err := writeSysctl(sysctlIfaceSendRedirectsPath(ifacePlan.ifaceName), "0"); err != nil {
+			errs = append(errs, fmt.Errorf("net.ipv4.conf.%s.send_redirects: %w", ifacePlan.ifaceName, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func restoreSysctls(st transparentState) error {
@@ -340,9 +385,17 @@ func restoreSysctls(st transparentState) error {
 			errs = append(errs, fmt.Errorf("net.ipv4.conf.all.send_redirects: %w", err))
 		}
 	}
-	if st.Interface != "" && st.OldIfaceSendRedirects != "" {
-		if err := writeSysctl(sysctlIfaceSendRedirectsPath(st.Interface), st.OldIfaceSendRedirects); err != nil {
-			errs = append(errs, fmt.Errorf("net.ipv4.conf.%s.send_redirects: %w", st.Interface, err))
+	seen := make(map[string]struct{})
+	for _, link := range stateInterfaceStates(st) {
+		if link.Interface == "" || link.OldIfaceSendRedirects == "" {
+			continue
+		}
+		if _, ok := seen[link.Interface]; ok {
+			continue
+		}
+		seen[link.Interface] = struct{}{}
+		if err := writeSysctl(sysctlIfaceSendRedirectsPath(link.Interface), link.OldIfaceSendRedirects); err != nil {
+			errs = append(errs, fmt.Errorf("net.ipv4.conf.%s.send_redirects: %w", link.Interface, err))
 		}
 	}
 	return errors.Join(errs...)

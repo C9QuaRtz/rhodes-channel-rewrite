@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -28,7 +29,7 @@ const (
 	soOriginalDst          = 80
 )
 
-type transparentPlan struct {
+type transparentInterfacePlan struct {
 	ifaceName             string
 	ifaceIndex            int
 	ifaceMAC              net.HardwareAddr
@@ -37,132 +38,84 @@ type transparentPlan struct {
 	targets               []arpTarget
 	gatewayIP             netip.Addr
 	gatewayMAC            net.HardwareAddr
-	listenAddr            string
-	listenPort            int
-	stateFile             string
-	nftRules              string
+	oldIfaceSendRedirects string
 	firewallInput         []firewallRule
 	firewallForward       []firewallRule
-	oldIPForward          string
-	oldAllSendRedirects   string
-	oldIfaceSendRedirects string
+}
+
+type transparentPlan struct {
+	interfaces          []transparentInterfacePlan
+	listenAddr          string
+	listenPort          int
+	stateFile           string
+	nftRules            string
+	oldIPForward        string
+	oldAllSendRedirects string
+}
+
+type resolvedInterfacePlan struct {
+	selection  interfaceSelection
+	gatewayIP  netip.Addr
+	gatewayMAC net.HardwareAddr
+	targets    []arpTarget
 }
 
 func resolveTransparentPlan(opts transparentOptions) (*transparentPlan, error) {
-	if opts.Interface == "" {
-		return nil, errors.New("-iface is required")
-	}
-	if !safeInterfaceName(opts.Interface) {
-		return nil, fmt.Errorf("invalid interface name %q", opts.Interface)
-	}
-	iface, err := net.InterfaceByName(opts.Interface)
-	if err != nil {
-		return nil, fmt.Errorf("lookup interface %q: %w", opts.Interface, err)
-	}
-	if iface.Flags&net.FlagUp == 0 {
-		return nil, fmt.Errorf("interface %s is not up", iface.Name)
-	}
-	if iface.Flags&net.FlagLoopback != 0 {
-		return nil, fmt.Errorf("interface %s is loopback; use the LAN interface", iface.Name)
-	}
-	if len(iface.HardwareAddr) != 6 {
-		return nil, fmt.Errorf("interface %s has no 6-byte Ethernet address", iface.Name)
-	}
-	ifaceMAC := append(net.HardwareAddr(nil), iface.HardwareAddr...)
+	return resolveTransparentPlanWithIO(opts, os.Stdin, os.Stdout)
+}
+
+func resolveTransparentPlanWithIO(opts transparentOptions, in io.Reader, out io.Writer) (*transparentPlan, error) {
+	reader := bufio.NewReader(in)
 
 	explicitTargets := strings.TrimSpace(opts.PhoneIPs) != ""
 	var requestedTargets []netip.Addr
 	if explicitTargets {
+		var err error
 		requestedTargets, err = parseIPv4List(opts.PhoneIPs)
 		if err != nil {
 			return nil, fmt.Errorf("invalid -phone-ip: %w", err)
 		}
 	}
 
-	ifaceIP, ifacePrefix, err := interfaceIPv4For(iface, requestedTargets)
-	if err != nil {
-		return nil, err
-	}
-	for _, target := range requestedTargets {
-		if err := validateTargetHost(target, ifaceIP, ifacePrefix); err != nil {
-			return nil, err
-		}
-	}
-
-	gatewayIP := netip.Addr{}
-	gatewayProvided := opts.GatewayIP != ""
-	if gatewayProvided {
-		gatewayIP, err = parseIPv4Strict(opts.GatewayIP)
+	explicitGateway := netip.Addr{}
+	if strings.TrimSpace(opts.GatewayIP) != "" {
+		var err error
+		explicitGateway, err = parseIPv4Strict(opts.GatewayIP)
 		if err != nil {
 			return nil, fmt.Errorf("invalid -gateway: %w", err)
 		}
-	} else if !opts.NoARP || !explicitTargets {
-		gatewayIP, err = defaultGatewayForInterface(iface.Name)
-		if err != nil {
-			return nil, fmt.Errorf("resolve default gateway: %w (pass -gateway or -phone-ip)", err)
-		}
-	}
-	if gatewayIP.IsValid() {
-		if err := validateGatewayIP(gatewayIP, ifaceIP, ifacePrefix, requestedTargets); err != nil {
-			return nil, err
-		}
 	}
 
-	listenHost, listenPort, err := parseListenAddr(opts.ListenAddr, ifaceIP)
+	selections, err := resolveInterfaceSelections(opts, requestedTargets, explicitGateway, reader, out)
+	if err != nil {
+		return nil, err
+	}
+
+	var resolved []resolvedInterfacePlan
+	if explicitTargets {
+		resolved, err = resolveExplicitTargetInterfaces(opts, selections, explicitGateway, reader, out)
+	} else {
+		resolved, err = scanAndResolveInterfaces(opts, selections, explicitGateway, reader, out)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(resolved) == 0 {
+		return nil, errors.New("no target devices selected")
+	}
+	if err := validateDistinctTargetInterfaces(resolved); err != nil {
+		return nil, err
+	}
+
+	ifaceIPs := make([]netip.Addr, len(resolved))
+	for i, item := range resolved {
+		ifaceIPs[i] = item.selection.ipv4.ip
+	}
+	listenHost, listenPort, err := parseListenAddrForInterfaces(opts.ListenAddr, ifaceIPs)
 	if err != nil {
 		return nil, err
 	}
 	listenAddr := net.JoinHostPort(listenHost, strconv.Itoa(listenPort))
-
-	var gatewayMAC net.HardwareAddr
-	if !opts.NoARP {
-		gatewayMAC, err = resolveNeighborMAC(iface.Name, gatewayIP)
-		if err != nil {
-			return nil, fmt.Errorf("resolve gateway MAC: %w", err)
-		}
-		if err := validateGatewayMAC(ifaceMAC, gatewayMAC); err != nil {
-			return nil, err
-		}
-	}
-
-	selectedIPs := requestedTargets
-	if !explicitTargets {
-		fmt.Printf("正在扫描 %s 的 IPv4 子网 %s（读取邻居表并发送 UDP/9 探测）...\n", iface.Name, ifacePrefix)
-		devices, err := scanLANDevices(iface.Name, ifacePrefix, ifaceIP, gatewayIP, ifaceMAC, gatewayMAC)
-		if err != nil {
-			return nil, fmt.Errorf("scan LAN: %w", err)
-		}
-		selectedIPs, err = promptSelectTargets(devices, os.Stdin, os.Stdout)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if len(selectedIPs) == 0 {
-		return nil, errors.New("no target devices selected")
-	}
-
-	targets := make([]arpTarget, 0, len(selectedIPs))
-	for _, targetIP := range selectedIPs {
-		if err := validateTargetHost(targetIP, ifaceIP, ifacePrefix); err != nil {
-			return nil, err
-		}
-		if gatewayIP.IsValid() && targetIP == gatewayIP {
-			return nil, fmt.Errorf("target %s equals gateway address %s", targetIP, gatewayIP)
-		}
-		var targetMAC net.HardwareAddr
-		if !opts.NoARP {
-			targetMAC, err = resolveNeighborMAC(iface.Name, targetIP)
-			if err != nil {
-				return nil, fmt.Errorf("resolve target %s MAC: %w", targetIP, err)
-			}
-		}
-		targets = append(targets, arpTarget{IP: targetIP, MAC: targetMAC})
-	}
-	if !opts.NoARP {
-		if err := validateSpoofTargets(ifaceMAC, gatewayMAC, gatewayIP, targets); err != nil {
-			return nil, err
-		}
-	}
 
 	oldIPForward, err := readSysctl(sysctlIPForwardPath())
 	if err != nil {
@@ -172,39 +125,224 @@ func resolveTransparentPlan(opts transparentOptions) (*transparentPlan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read net.ipv4.conf.all.send_redirects: %w", err)
 	}
-	oldIfaceSendRedirects, err := readSysctl(sysctlIfaceSendRedirectsPath(iface.Name))
-	if err != nil {
-		return nil, fmt.Errorf("read net.ipv4.conf.%s.send_redirects: %w", iface.Name, err)
+
+	interfaces := make([]transparentInterfacePlan, 0, len(resolved))
+	ruleTargets := make([]interfaceRuleTargets, 0, len(resolved))
+	for _, item := range resolved {
+		oldIfaceSendRedirects, err := readSysctl(sysctlIfaceSendRedirectsPath(item.selection.iface.Name))
+		if err != nil {
+			return nil, fmt.Errorf("read net.ipv4.conf.%s.send_redirects: %w", item.selection.iface.Name, err)
+		}
+		targetIPStrings := make([]string, len(item.targets))
+		for i, target := range item.targets {
+			targetIPStrings[i] = target.IP.String()
+		}
+		firewallInput, firewallForward := buildFirewallRules(item.selection.iface.Name, targetIPStrings, listenPort)
+		interfaces = append(interfaces, transparentInterfacePlan{
+			ifaceName:             item.selection.iface.Name,
+			ifaceIndex:            item.selection.iface.Index,
+			ifaceMAC:              append(net.HardwareAddr(nil), item.selection.iface.HardwareAddr...),
+			ifaceIP:               item.selection.ipv4.ip,
+			ifacePrefix:           item.selection.ipv4.prefix,
+			targets:               item.targets,
+			gatewayIP:             item.gatewayIP,
+			gatewayMAC:            item.gatewayMAC,
+			oldIfaceSendRedirects: oldIfaceSendRedirects,
+			firewallInput:         firewallInput,
+			firewallForward:       firewallForward,
+		})
+		ruleTargets = append(ruleTargets, interfaceRuleTargets{
+			iface:   item.selection.iface.Name,
+			targets: targetIPStrings,
+		})
 	}
 
-	targetIPStrings := make([]string, len(targets))
-	for i, target := range targets {
-		targetIPStrings[i] = target.IP.String()
-	}
-	firewallInput, firewallForward := buildFirewallRules(iface.Name, targetIPStrings, listenPort)
 	return &transparentPlan{
-		ifaceName:             iface.Name,
-		ifaceIndex:            iface.Index,
-		ifaceMAC:              ifaceMAC,
-		ifaceIP:               ifaceIP,
-		ifacePrefix:           ifacePrefix,
-		targets:               targets,
-		gatewayIP:             gatewayIP,
-		gatewayMAC:            gatewayMAC,
-		listenAddr:            listenAddr,
-		listenPort:            listenPort,
-		stateFile:             opts.StateFile,
-		nftRules:              buildNFTRules(iface.Name, targetIPStrings, listenPort),
-		firewallInput:         firewallInput,
-		firewallForward:       firewallForward,
-		oldIPForward:          oldIPForward,
-		oldAllSendRedirects:   oldAllSendRedirects,
-		oldIfaceSendRedirects: oldIfaceSendRedirects,
+		interfaces:          interfaces,
+		listenAddr:          listenAddr,
+		listenPort:          listenPort,
+		stateFile:           opts.StateFile,
+		nftRules:            buildNFTRulesForInterfaces(ruleTargets, listenPort),
+		oldIPForward:        oldIPForward,
+		oldAllSendRedirects: oldAllSendRedirects,
 	}, nil
 }
 
+func resolveExplicitTargetInterfaces(
+	opts transparentOptions,
+	selections []interfaceSelection,
+	explicitGateway netip.Addr,
+	reader *bufio.Reader,
+	out io.Writer,
+) ([]resolvedInterfacePlan, error) {
+	resolved := make([]resolvedInterfacePlan, 0, len(selections))
+	for _, selection := range selections {
+		gatewayIP, err := resolveGatewayForSelection(opts, selection, true, explicitGateway, reader, out)
+		if err != nil {
+			return nil, err
+		}
+		var gatewayMAC net.HardwareAddr
+		if !opts.NoARP {
+			gatewayMAC, err = resolveNeighborMAC(selection.iface.Name, gatewayIP)
+			if err != nil {
+				return nil, fmt.Errorf("interface %s: resolve gateway MAC: %w", selection.iface.Name, err)
+			}
+			if err := validateGatewayMAC(selection.iface.HardwareAddr, gatewayMAC); err != nil {
+				return nil, fmt.Errorf("interface %s: %w", selection.iface.Name, err)
+			}
+		}
+		targets := make([]arpTarget, 0, len(selection.targets))
+		for _, targetIP := range selection.targets {
+			if err := validateTargetHost(targetIP, selection.ipv4.ip, selection.ipv4.prefix); err != nil {
+				return nil, fmt.Errorf("interface %s: %w", selection.iface.Name, err)
+			}
+			if gatewayIP.IsValid() && targetIP == gatewayIP {
+				return nil, fmt.Errorf("interface %s: target %s equals gateway address %s",
+					selection.iface.Name, targetIP, gatewayIP)
+			}
+			var targetMAC net.HardwareAddr
+			if !opts.NoARP {
+				targetMAC, err = resolveNeighborMAC(selection.iface.Name, targetIP)
+				if err != nil {
+					return nil, fmt.Errorf("interface %s: resolve target %s MAC: %w", selection.iface.Name, targetIP, err)
+				}
+			}
+			targets = append(targets, arpTarget{IP: targetIP, MAC: targetMAC})
+		}
+		if !opts.NoARP {
+			if err := validateSpoofTargets(selection.iface.HardwareAddr, gatewayMAC, gatewayIP, targets); err != nil {
+				return nil, fmt.Errorf("interface %s: %w", selection.iface.Name, err)
+			}
+		}
+		resolved = append(resolved, resolvedInterfacePlan{
+			selection:  selection,
+			gatewayIP:  gatewayIP,
+			gatewayMAC: gatewayMAC,
+			targets:    targets,
+		})
+	}
+	return resolved, nil
+}
+
+func scanAndResolveInterfaces(
+	opts transparentOptions,
+	selections []interfaceSelection,
+	explicitGateway netip.Addr,
+	reader *bufio.Reader,
+	out io.Writer,
+) ([]resolvedInterfacePlan, error) {
+	type scannedSelection struct {
+		selection interfaceSelection
+		gatewayIP netip.Addr
+	}
+	scanned := make([]scannedSelection, 0, len(selections))
+	var allDevices []scannedDevice
+	for _, selection := range selections {
+		gatewayIP, err := resolveGatewayForSelection(opts, selection, false, explicitGateway, reader, out)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(out, "正在扫描 %s 的 IPv4 子网 %s（读取邻居表并发送 UDP/9 探测）...\n",
+			selection.iface.Name, selection.ipv4.prefix)
+		devices, err := scanLANDevices(
+			selection.iface.Name,
+			selection.ipv4.prefix,
+			selection.ipv4.ip,
+			gatewayIP,
+			selection.iface.HardwareAddr,
+			nil,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan LAN on %s: %w", selection.iface.Name, err)
+		}
+		scanned = append(scanned, scannedSelection{
+			selection: selection,
+			gatewayIP: gatewayIP,
+		})
+		for _, device := range devices {
+			allDevices = append(allDevices, scannedDevice{
+				interfaceName: selection.iface.Name,
+				target:        device,
+			})
+		}
+	}
+	if len(allDevices) == 0 {
+		return nil, errors.New(
+			"no LAN devices discovered on the selected interfaces; pass -phone-ip with one or more IPv4 addresses",
+		)
+	}
+	selected, err := promptSelectScannedDevices(allDevices, reader, out)
+	if err != nil {
+		return nil, err
+	}
+	grouped := make(map[string][]arpTarget, len(scanned))
+	for _, device := range selected {
+		grouped[device.interfaceName] = append(grouped[device.interfaceName], device.target)
+	}
+	resolved := make([]resolvedInterfacePlan, 0, len(scanned))
+	for _, item := range scanned {
+		selectedTargets := grouped[item.selection.iface.Name]
+		if len(selectedTargets) == 0 {
+			fmt.Fprintf(out, "接口 %s 未选择任何目标设备，已跳过。\n", item.selection.iface.Name)
+			continue
+		}
+		for _, target := range selectedTargets {
+			if err := validateTargetHost(target.IP, item.selection.ipv4.ip, item.selection.ipv4.prefix); err != nil {
+				return nil, fmt.Errorf("interface %s: %w", item.selection.iface.Name, err)
+			}
+			if target.IP == item.gatewayIP {
+				return nil, fmt.Errorf("interface %s: target %s equals gateway address %s",
+					item.selection.iface.Name, target.IP, item.gatewayIP)
+			}
+		}
+		var targets []arpTarget
+		var gatewayMAC net.HardwareAddr
+		if opts.NoARP {
+			targets = make([]arpTarget, 0, len(selectedTargets))
+			for _, target := range selectedTargets {
+				targets = append(targets, arpTarget{IP: target.IP})
+			}
+		} else {
+			gatewayMAC, err = resolveNeighborMAC(item.selection.iface.Name, item.gatewayIP)
+			if err != nil {
+				return nil, fmt.Errorf("interface %s: resolve gateway MAC: %w", item.selection.iface.Name, err)
+			}
+			if err := validateGatewayMAC(item.selection.iface.HardwareAddr, gatewayMAC); err != nil {
+				return nil, fmt.Errorf("interface %s: %w", item.selection.iface.Name, err)
+			}
+			targets = append([]arpTarget(nil), selectedTargets...)
+			if err := validateSpoofTargets(item.selection.iface.HardwareAddr, gatewayMAC, item.gatewayIP, targets); err != nil {
+				return nil, fmt.Errorf("interface %s: %w", item.selection.iface.Name, err)
+			}
+		}
+		resolved = append(resolved, resolvedInterfacePlan{
+			selection:  item.selection,
+			gatewayIP:  item.gatewayIP,
+			gatewayMAC: gatewayMAC,
+			targets:    targets,
+		})
+	}
+	return resolved, nil
+}
+
+func validateDistinctTargetInterfaces(resolved []resolvedInterfacePlan) error {
+	seen := make(map[netip.Addr]string)
+	for _, item := range resolved {
+		for _, target := range item.targets {
+			if previous, exists := seen[target.IP]; exists {
+				return fmt.Errorf(
+					"target %s was selected on multiple interfaces (%s, %s); keep only one interface attached to that subnet",
+					target.IP, previous, item.selection.iface.Name,
+				)
+			}
+			seen[target.IP] = item.selection.iface.Name
+		}
+	}
+	return nil
+}
+
 func safeInterfaceName(name string) bool {
-	if name == "" || len(name) > 15 {
+	if name == "" || name == "." || name == ".." || len(name) > 15 {
 		return false
 	}
 	for _, r := range name {
@@ -319,18 +457,6 @@ func selectInterfaceIPv4(ifaceName string, candidates []interfaceIPv4Address, ta
 	return interfaceIPv4Address{}, fmt.Errorf("targets are not all in the same IPv4 subnet on %s", ifaceName)
 }
 
-func interfaceIPv4For(iface *net.Interface, targets []netip.Addr) (netip.Addr, netip.Prefix, error) {
-	candidates, err := interfaceIPv4Candidates(iface)
-	if err != nil {
-		return netip.Addr{}, netip.Prefix{}, err
-	}
-	selected, err := selectInterfaceIPv4(iface.Name, candidates, targets)
-	if err != nil {
-		return netip.Addr{}, netip.Prefix{}, err
-	}
-	return selected.ip, selected.prefix, nil
-}
-
 func validateTargetHost(target, local netip.Addr, prefix netip.Prefix) error {
 	if !prefix.Contains(target) {
 		return fmt.Errorf("target %s is outside interface subnet %s", target, prefix)
@@ -384,6 +510,10 @@ func broadcastAddr(prefix netip.Prefix) netip.Addr {
 }
 
 func parseListenAddr(raw string, ifaceIP netip.Addr) (string, int, error) {
+	return parseListenAddrForInterfaces(raw, []netip.Addr{ifaceIP})
+}
+
+func parseListenAddrForInterfaces(raw string, ifaceIPs []netip.Addr) (string, int, error) {
 	host, portText, err := net.SplitHostPort(strings.TrimSpace(raw))
 	if err != nil {
 		return "", 0, fmt.Errorf("invalid -addr %q: %w", raw, err)
@@ -400,8 +530,14 @@ func parseListenAddr(raw string, ifaceIP netip.Addr) (string, int, error) {
 		if err != nil {
 			return "", 0, fmt.Errorf("invalid -addr host %q: only IPv4 is supported", host)
 		}
-		if ip != ifaceIP {
-			return "", 0, fmt.Errorf("-addr host %s must be 0.0.0.0 or interface address %s", ip, ifaceIP)
+		if len(ifaceIPs) > 1 {
+			return "", 0, fmt.Errorf("-addr host %s cannot be used with multiple interfaces; use 0.0.0.0", ip)
+		}
+		if len(ifaceIPs) == 0 {
+			return "", 0, errors.New("no interface addresses available for -addr validation")
+		}
+		if ip != ifaceIPs[0] {
+			return "", 0, fmt.Errorf("-addr host %s must be 0.0.0.0 or interface address %s", ip, ifaceIPs[0])
 		}
 		return ip.String(), port, nil
 	}
@@ -478,17 +614,28 @@ func runTransparent(server *iosproxy.Server, opts transparentOptions) error {
 	if err := applyNFTRules(plan.nftRules); err != nil {
 		return fmt.Errorf("install nft rules: %w", err)
 	}
-	if err := applyFirewallRules(plan.firewallInput, plan.firewallForward); err != nil {
+	var firewallInput, firewallForward []firewallRule
+	for _, ifacePlan := range plan.interfaces {
+		firewallInput = append(firewallInput, ifacePlan.firewallInput...)
+		firewallForward = append(firewallForward, ifacePlan.firewallForward...)
+	}
+	if err := applyFirewallRules(firewallInput, firewallForward); err != nil {
 		return fmt.Errorf("install scoped firewall accepts: %w", err)
 	}
 	if err := applySysctls(plan); err != nil {
 		return fmt.Errorf("apply sysctls: %w", err)
 	}
-	var spoofer *arpSpoofer
+	var spoofers []*arpSpoofer
 	if !opts.NoARP {
-		spoofer, err = startARPSpoofer(plan.ifaceIndex, plan.ifaceMAC, plan.gatewayIP, plan.targets)
-		if err != nil {
-			return fmt.Errorf("start ARP spoofer: %w", err)
+		for _, ifacePlan := range plan.interfaces {
+			spoofer, err := startARPSpoofer(ifacePlan.ifaceIndex, ifacePlan.ifaceMAC, ifacePlan.gatewayIP, ifacePlan.targets)
+			if err != nil {
+				for _, started := range spoofers {
+					started.Stop()
+				}
+				return fmt.Errorf("start ARP spoofer on %s: %w", ifacePlan.ifaceName, err)
+			}
+			spoofers = append(spoofers, spoofer)
 		}
 	}
 
@@ -499,12 +646,16 @@ func runTransparent(server *iosproxy.Server, opts transparentOptions) error {
 	}()
 
 	rw := server.Rewriter.Get()
-	gatewayText := "-"
-	if plan.gatewayIP.IsValid() {
-		gatewayText = plan.gatewayIP.String()
+	logf("transparent listener on %s (redirect tcp/443 -> %d) across %d interface(s)",
+		plan.listenAddr, plan.listenPort, len(plan.interfaces))
+	for _, ifacePlan := range plan.interfaces {
+		gatewayText := "-"
+		if ifacePlan.gatewayIP.IsValid() {
+			gatewayText = ifacePlan.gatewayIP.String()
+		}
+		logf("interface=%s targets=%s gateway=%s arp=%t",
+			ifacePlan.ifaceName, targetIPList(ifacePlan.targets), gatewayText, !opts.NoARP)
 	}
-	logf("transparent listener on %s (redirect tcp/443 -> %d)", plan.listenAddr, plan.listenPort)
-	logf("interface=%s targets=%s gateway=%s arp=%t", plan.ifaceName, targetIPList(plan.targets), gatewayText, !opts.NoARP)
 	logf("rewriter: %s", rw.Summary())
 	logf("intercept targets: %s (all other TLS traffic is raw-tunneled)", strings.Join(server.TargetOrder, ", "))
 	for _, assetURL := range rw.AssetURLs() {
@@ -514,7 +665,7 @@ func runTransparent(server *iosproxy.Server, opts transparentOptions) error {
 
 	sig := <-sigCh
 	logf("received %s; restoring network state", sig)
-	if spoofer != nil {
+	for _, spoofer := range spoofers {
 		spoofer.Stop()
 	}
 	cleanupErr := cleanup()
@@ -538,45 +689,43 @@ func targetIPList(targets []arpTarget) string {
 
 func printDryRun(plan *transparentPlan, opts transparentOptions, server *iosproxy.Server) {
 	fmt.Println("dry-run: no system state will be changed")
-	fmt.Printf("  interface: %s (index %d, MAC %s, IPv4 %s, subnet %s)\n",
-		plan.ifaceName, plan.ifaceIndex, plan.ifaceMAC, plan.ifaceIP, plan.ifacePrefix)
-	fmt.Printf("  targets (%d):\n", len(plan.targets))
-	for _, target := range plan.targets {
-		if len(target.MAC) > 0 {
-			fmt.Printf("    - %s (MAC %s)\n", target.IP, target.MAC)
+	fmt.Printf("  interfaces (%d):\n", len(plan.interfaces))
+	for _, ifacePlan := range plan.interfaces {
+		fmt.Printf("    - %s (index %d, MAC %s, IPv4 %s, subnet %s)\n",
+			ifacePlan.ifaceName, ifacePlan.ifaceIndex, ifacePlan.ifaceMAC, ifacePlan.ifaceIP, ifacePlan.ifacePrefix)
+		fmt.Printf("      targets (%d):\n", len(ifacePlan.targets))
+		for _, target := range ifacePlan.targets {
+			if len(target.MAC) > 0 {
+				fmt.Printf("        - %s (MAC %s)\n", target.IP, target.MAC)
+			} else {
+				fmt.Printf("        - %s\n", target.IP)
+			}
+		}
+		if ifacePlan.gatewayIP.IsValid() {
+			fmt.Printf("      gateway: %s", ifacePlan.gatewayIP)
+			if len(ifacePlan.gatewayMAC) > 0 {
+				fmt.Printf(" (MAC %s)", ifacePlan.gatewayMAC)
+			}
+			fmt.Println()
+		}
+		fmt.Printf("      sysctl: net.ipv4.conf.%s.send_redirects %s -> 0\n",
+			ifacePlan.ifaceName, ifacePlan.oldIfaceSendRedirects)
+		for _, rule := range ifacePlan.firewallInput {
+			fmt.Printf("      firewall: iptables %s\n", strings.Join(rule.insertArgs(), " "))
+		}
+		for _, rule := range ifacePlan.firewallForward {
+			fmt.Printf("      firewall: iptables %s\n", strings.Join(rule.insertArgs(), " "))
+		}
+		if opts.NoARP {
+			fmt.Println("      ARP spoofing: disabled (-no-arp)")
 		} else {
-			fmt.Printf("    - %s\n", target.IP)
+			fmt.Printf("      ARP spoofing: unicast reply every %s to %d target(s), telling each that gateway %s is at %s; restore frames on exit\n",
+				arpSpoofInterval, len(ifacePlan.targets), ifacePlan.gatewayIP, ifacePlan.ifaceMAC)
 		}
-	}
-	if plan.gatewayIP.IsValid() {
-		fmt.Printf("  gateway: %s", plan.gatewayIP)
-		if len(plan.gatewayMAC) > 0 {
-			fmt.Printf(" (MAC %s)", plan.gatewayMAC)
-		}
-		fmt.Println()
 	}
 	fmt.Printf("  listener: %s (port %d, tcp/443 redirect target)\n", plan.listenAddr, plan.listenPort)
 	fmt.Printf("  sysctl: net.ipv4.ip_forward %s -> 1\n", plan.oldIPForward)
 	fmt.Printf("  sysctl: net.ipv4.conf.all.send_redirects %s -> 0\n", plan.oldAllSendRedirects)
-	fmt.Printf("  sysctl: net.ipv4.conf.%s.send_redirects %s -> 0\n", plan.ifaceName, plan.oldIfaceSendRedirects)
-	firewallCount := len(plan.firewallInput)
-	if len(plan.firewallForward) > firewallCount {
-		firewallCount = len(plan.firewallForward)
-	}
-	for i := 0; i < firewallCount; i++ {
-		if i < len(plan.firewallInput) {
-			fmt.Printf("  firewall: iptables %s\n", strings.Join(plan.firewallInput[i].insertArgs(), " "))
-		}
-		if i < len(plan.firewallForward) {
-			fmt.Printf("  firewall: iptables %s\n", strings.Join(plan.firewallForward[i].insertArgs(), " "))
-		}
-	}
-	if opts.NoARP {
-		fmt.Println("  ARP spoofing: disabled (-no-arp)")
-	} else {
-		fmt.Printf("  ARP spoofing: unicast reply every %s to %d target(s), telling each that gateway %s is at %s; restore frames on exit\n",
-			arpSpoofInterval, len(plan.targets), plan.gatewayIP, plan.ifaceMAC)
-	}
 	fmt.Printf("  intercept targets: %s\n", strings.Join(server.TargetOrder, ", "))
 	fmt.Printf("  nft rules:\n%s", plan.nftRules)
 }

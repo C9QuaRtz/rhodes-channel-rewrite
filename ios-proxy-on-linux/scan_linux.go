@@ -220,19 +220,43 @@ func probeLANHost(addr netip.Addr) {
 	_, _ = conn.Read(buf[:])
 }
 
-func promptSelectTargets(devices []arpTarget, in io.Reader, out io.Writer) ([]netip.Addr, error) {
+type scannedDevice struct {
+	interfaceName string
+	target        arpTarget
+}
+
+func promptSelectScannedDevices(devices []scannedDevice, reader *bufio.Reader, out io.Writer) ([]scannedDevice, error) {
 	if len(devices) == 0 {
 		return nil, errors.New("no LAN devices discovered; pass -phone-ip with one or more IPv4 addresses")
 	}
 	fmt.Fprintln(out, "扫描到以下局域网设备（已排除本机与网关）：")
 	for i, device := range devices {
-		fmt.Fprintf(out, "  %d) %s  MAC %s\n", i+1, device.IP, device.MAC)
+		fmt.Fprintf(out, "  %d) %-15s %s  MAC %s\n", i+1, device.interfaceName, device.target.IP, device.target.MAC)
 	}
 	fmt.Fprintln(out, "仅可选择你本人拥有或已获授权的设备；不会自动全选。")
+	indices, err := promptSelectIndices(
+		len(devices),
+		reader,
+		out,
+		"请输入要接管的设备编号（可多选，如 1,3 或 1-3；留空或输入 q 取消）：",
+		errors.New("no targets selected"),
+	)
+	if err != nil {
+		return nil, err
+	}
+	selected := make([]scannedDevice, 0, len(indices))
+	for _, index := range indices {
+		selected = append(selected, devices[index-1])
+	}
+	return selected, nil
+}
 
-	reader := bufio.NewReader(in)
+func promptSelectIndices(count int, reader *bufio.Reader, out io.Writer, prompt string, cancelErr error) ([]int, error) {
+	if count < 1 {
+		return nil, errors.New("no selectable items")
+	}
 	for {
-		fmt.Fprint(out, "请输入要接管的设备编号（可多选，如 1,3 或 1-3；留空或输入 q 取消）：")
+		fmt.Fprint(out, prompt)
 		line, err := reader.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
 			return nil, err
@@ -240,12 +264,12 @@ func promptSelectTargets(devices []arpTarget, in io.Reader, out io.Writer) ([]ne
 		atEOF := errors.Is(err, io.EOF)
 		line = strings.TrimSpace(line)
 		if line == "" {
-			return nil, errors.New("no targets selected")
+			return nil, cancelErr
 		}
 		if strings.EqualFold(line, "q") || strings.EqualFold(line, "quit") {
-			return nil, errors.New("no targets selected")
+			return nil, cancelErr
 		}
-		indices, parseErr := parseSelectionList(line, len(devices))
+		indices, parseErr := parseSelectionList(line, count)
 		if parseErr != nil {
 			fmt.Fprintf(out, "选择无效：%v\n", parseErr)
 			if atEOF {
@@ -253,12 +277,7 @@ func promptSelectTargets(devices []arpTarget, in io.Reader, out io.Writer) ([]ne
 			}
 			continue
 		}
-		targets := make([]netip.Addr, 0, len(indices))
-		for _, index := range indices {
-			targets = append(targets, devices[index-1].IP)
-		}
-		sortIPv4Addrs(targets)
-		return targets, nil
+		return indices, nil
 	}
 }
 

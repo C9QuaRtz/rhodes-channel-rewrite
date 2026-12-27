@@ -9,10 +9,12 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
-	transparentStateVersion       = 2
+	transparentStateVersion       = 3
+	legacyMultiTargetStateVersion = 2
 	legacyTransparentStateVersion = 1
 )
 
@@ -21,57 +23,77 @@ type transparentTarget struct {
 	MAC string `json:"mac,omitempty"`
 }
 
-type transparentState struct {
-	Version               int                 `json:"version"`
+type transparentInterfaceState struct {
 	Interface             string              `json:"interface"`
+	InterfaceMAC          string              `json:"interfaceMac,omitempty"`
+	Targets               []transparentTarget `json:"targets,omitempty"`
+	GatewayIP             string              `json:"gatewayIp,omitempty"`
+	GatewayMAC            string              `json:"gatewayMac,omitempty"`
+	ARPActive             bool                `json:"arpActive"`
+	FirewallInputRules    []firewallRule      `json:"firewallInputRules,omitempty"`
+	FirewallForwardRules  []firewallRule      `json:"firewallForwardRules,omitempty"`
+	OldIfaceSendRedirects string              `json:"oldIfaceSendRedirects,omitempty"`
+}
+
+type transparentState struct {
+	Version             int                         `json:"version"`
+	Interfaces          []transparentInterfaceState `json:"interfaces,omitempty"`
+	ListenAddr          string                      `json:"listenAddr"`
+	ListenPort          int                         `json:"listenPort"`
+	TableName           string                      `json:"tableName"`
+	OldIPForward        string                      `json:"oldIpForward,omitempty"`
+	OldAllSendRedirects string                      `json:"oldAllSendRedirects,omitempty"`
+
+	Interface             string              `json:"interface,omitempty"`
 	InterfaceMAC          string              `json:"interfaceMac,omitempty"`
 	Targets               []transparentTarget `json:"targets,omitempty"`
 	PhoneIP               string              `json:"phoneIp,omitempty"`
 	PhoneMAC              string              `json:"phoneMac,omitempty"`
 	GatewayIP             string              `json:"gatewayIp,omitempty"`
 	GatewayMAC            string              `json:"gatewayMac,omitempty"`
-	ListenAddr            string              `json:"listenAddr"`
-	ListenPort            int                 `json:"listenPort"`
-	TableName             string              `json:"tableName"`
-	ARPActive             bool                `json:"arpActive"`
+	ARPActive             bool                `json:"arpActive,omitempty"`
 	FirewallInputRules    []firewallRule      `json:"firewallInputRules,omitempty"`
 	FirewallForwardRules  []firewallRule      `json:"firewallForwardRules,omitempty"`
 	FirewallInputRule     *firewallRule       `json:"firewallInputRule,omitempty"`
 	FirewallForwardRule   *firewallRule       `json:"firewallForwardRule,omitempty"`
-	OldIPForward          string              `json:"oldIpForward,omitempty"`
-	OldAllSendRedirects   string              `json:"oldAllSendRedirects,omitempty"`
 	OldIfaceSendRedirects string              `json:"oldIfaceSendRedirects,omitempty"`
 }
 
 func stateFromPlan(plan *transparentPlan) transparentState {
-	targets := make([]transparentTarget, 0, len(plan.targets))
-	arpActive := len(plan.targets) > 0 && len(plan.gatewayMAC) == 6
-	for _, target := range plan.targets {
-		mac := neighborMACString(target.MAC)
-		if mac == "" {
-			arpActive = false
+	interfaces := make([]transparentInterfaceState, 0, len(plan.interfaces))
+	for _, ifacePlan := range plan.interfaces {
+		targets := make([]transparentTarget, 0, len(ifacePlan.targets))
+		arpActive := len(ifacePlan.targets) > 0 && len(ifacePlan.gatewayMAC) == 6
+		for _, target := range ifacePlan.targets {
+			mac := neighborMACString(target.MAC)
+			if mac == "" {
+				arpActive = false
+			}
+			targets = append(targets, transparentTarget{
+				IP:  target.IP.String(),
+				MAC: mac,
+			})
 		}
-		targets = append(targets, transparentTarget{
-			IP:  target.IP.String(),
-			MAC: mac,
+		interfaces = append(interfaces, transparentInterfaceState{
+			Interface:             ifacePlan.ifaceName,
+			InterfaceMAC:          ifacePlan.ifaceMAC.String(),
+			Targets:               targets,
+			GatewayIP:             optionalAddrString(ifacePlan.gatewayIP),
+			GatewayMAC:            neighborMACString(ifacePlan.gatewayMAC),
+			ARPActive:             arpActive,
+			FirewallInputRules:    cloneFirewallRules(ifacePlan.firewallInput),
+			FirewallForwardRules:  cloneFirewallRules(ifacePlan.firewallForward),
+			OldIfaceSendRedirects: ifacePlan.oldIfaceSendRedirects,
 		})
 	}
 	return transparentState{
-		Version:               transparentStateVersion,
-		Interface:             plan.ifaceName,
-		InterfaceMAC:          plan.ifaceMAC.String(),
-		Targets:               targets,
-		GatewayIP:             optionalAddrString(plan.gatewayIP),
-		GatewayMAC:            neighborMACString(plan.gatewayMAC),
-		ListenAddr:            plan.listenAddr,
-		ListenPort:            plan.listenPort,
-		TableName:             nftTableName,
-		ARPActive:             arpActive,
-		FirewallInputRules:    cloneFirewallRules(plan.firewallInput),
-		FirewallForwardRules:  cloneFirewallRules(plan.firewallForward),
-		OldIPForward:          plan.oldIPForward,
-		OldAllSendRedirects:   plan.oldAllSendRedirects,
-		OldIfaceSendRedirects: plan.oldIfaceSendRedirects,
+		Version:             transparentStateVersion,
+		Interfaces:          interfaces,
+		ListenAddr:          plan.listenAddr,
+		ListenPort:          plan.listenPort,
+		TableName:           nftTableName,
+		OldIPForward:        plan.oldIPForward,
+		OldAllSendRedirects: plan.oldAllSendRedirects,
 	}
 }
 
@@ -89,7 +111,7 @@ func cloneFirewallRules(rules []firewallRule) []firewallRule {
 	return out
 }
 
-func stateTargets(st transparentState) []transparentTarget {
+func legacyStateTargets(st transparentState) []transparentTarget {
 	if len(st.Targets) > 0 {
 		return st.Targets
 	}
@@ -99,7 +121,7 @@ func stateTargets(st transparentState) []transparentTarget {
 	return []transparentTarget{{IP: st.PhoneIP, MAC: st.PhoneMAC}}
 }
 
-func stateFirewallRules(st transparentState) (input, forward []firewallRule) {
+func legacyStateFirewallRules(st transparentState) (input, forward []firewallRule) {
 	if len(st.FirewallInputRules) > 0 {
 		input = st.FirewallInputRules
 	} else if st.FirewallInputRule != nil && !st.FirewallInputRule.empty() {
@@ -111,6 +133,37 @@ func stateFirewallRules(st transparentState) (input, forward []firewallRule) {
 		forward = []firewallRule{*st.FirewallForwardRule}
 	}
 	return input, forward
+}
+
+func legacyInterfaceState(st transparentState) transparentInterfaceState {
+	input, forward := legacyStateFirewallRules(st)
+	return transparentInterfaceState{
+		Interface:             st.Interface,
+		InterfaceMAC:          st.InterfaceMAC,
+		Targets:               legacyStateTargets(st),
+		GatewayIP:             st.GatewayIP,
+		GatewayMAC:            st.GatewayMAC,
+		ARPActive:             st.ARPActive,
+		FirewallInputRules:    input,
+		FirewallForwardRules:  forward,
+		OldIfaceSendRedirects: st.OldIfaceSendRedirects,
+	}
+}
+
+func stateInterfaceStates(st transparentState) []transparentInterfaceState {
+	if len(st.Interfaces) > 0 {
+		return st.Interfaces
+	}
+	return []transparentInterfaceState{legacyInterfaceState(st)}
+}
+
+func stateAnyARPActive(st transparentState) bool {
+	for _, link := range stateInterfaceStates(st) {
+		if link.ARPActive {
+			return true
+		}
+	}
+	return false
 }
 
 func optionalAddrString(ip netip.Addr) string {
@@ -158,6 +211,30 @@ func saveState(path string, st transparentState) error {
 	return nil
 }
 
+func validateStateInterface(path string, link transparentInterfaceState) error {
+	if link.Interface == "" {
+		return fmt.Errorf("state file %s is missing interface", path)
+	}
+	if !safeInterfaceName(link.Interface) {
+		return fmt.Errorf("state file %s has invalid interface name %q", path, link.Interface)
+	}
+	if len(link.Targets) == 0 {
+		return fmt.Errorf("state file %s interface %s is missing target IPv4 addresses", path, link.Interface)
+	}
+	for _, target := range link.Targets {
+		if _, err := parseIPv4Strict(target.IP); err != nil {
+			return fmt.Errorf("state file %s has invalid target IP %q: %w", path, target.IP, err)
+		}
+	}
+	if strings.TrimSpace(link.GatewayIP) != "" {
+		if _, err := parseIPv4Strict(link.GatewayIP); err != nil {
+			return fmt.Errorf("state file %s interface %s has invalid gateway IP %q: %w",
+				path, link.Interface, link.GatewayIP, err)
+		}
+	}
+	return nil
+}
+
 func loadState(path string) (transparentState, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -169,23 +246,25 @@ func loadState(path string) (transparentState, error) {
 	}
 	switch st.Version {
 	case transparentStateVersion:
-		if len(st.Targets) == 0 {
-			return transparentState{}, fmt.Errorf("state file %s is missing target IPv4 addresses", path)
+		if len(st.Interfaces) == 0 {
+			return transparentState{}, fmt.Errorf("state file %s is missing interfaces", path)
 		}
-	case legacyTransparentStateVersion:
-		if st.PhoneIP == "" {
-			return transparentState{}, fmt.Errorf("state file %s is missing phone IP", path)
+		seen := make(map[string]struct{}, len(st.Interfaces))
+		for _, link := range st.Interfaces {
+			if err := validateStateInterface(path, link); err != nil {
+				return transparentState{}, err
+			}
+			if _, exists := seen[link.Interface]; exists {
+				return transparentState{}, fmt.Errorf("state file %s has duplicate interface %q", path, link.Interface)
+			}
+			seen[link.Interface] = struct{}{}
+		}
+	case legacyMultiTargetStateVersion, legacyTransparentStateVersion:
+		if err := validateStateInterface(path, legacyInterfaceState(st)); err != nil {
+			return transparentState{}, err
 		}
 	default:
 		return transparentState{}, fmt.Errorf("unsupported state version %d in %s", st.Version, path)
-	}
-	if st.Interface == "" {
-		return transparentState{}, fmt.Errorf("state file %s is missing interface", path)
-	}
-	for _, target := range stateTargets(st) {
-		if _, err := parseIPv4Strict(target.IP); err != nil {
-			return transparentState{}, fmt.Errorf("state file %s has invalid target IP %q: %w", path, target.IP, err)
-		}
 	}
 	return st, nil
 }
@@ -234,12 +313,16 @@ func cleanupTransparent(opts transparentOptions) error {
 
 func cleanupTransparentState(st transparentState, statePath string) error {
 	var errs []error
-	if st.ARPActive {
+	if stateAnyARPActive(st) {
 		if err := restoreARP(st); err != nil {
 			errs = append(errs, fmt.Errorf("restore ARP mapping: %w", err))
 		}
 	}
-	inputRules, forwardRules := stateFirewallRules(st)
+	var inputRules, forwardRules []firewallRule
+	for _, link := range stateInterfaceStates(st) {
+		inputRules = append(inputRules, link.FirewallInputRules...)
+		forwardRules = append(forwardRules, link.FirewallForwardRules...)
+	}
 	if err := removeFirewallRules(inputRules, forwardRules); err != nil {
 		errs = append(errs, err)
 	}
